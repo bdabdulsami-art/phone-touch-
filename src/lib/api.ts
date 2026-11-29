@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import {
@@ -22,6 +22,7 @@ import {
   type ServiceType,
   type Shop,
 } from "@/lib/domain";
+import { consentOf, isDeletionAdmin } from "@/lib/legal";
 import type { Sql } from "@/lib/db";
 
 function text(v: unknown, max: number) {
@@ -407,7 +408,7 @@ export const createProfile = createServerFn({ method: "POST" })
     const discount = role === "technician" ? discountOf(body.discount ?? 15) : 15;
     const inviteCode = role === "technician" ? inviteOf(body.inviteCode) : "";
     if (role === "technician" && shopName.length < 2) throw new Error("اكتب اسم المحل");
-    return { role, name, phone, address, area, shopName, discount, inviteCode };
+    return { role, name, phone, address, area, shopName, discount, inviteCode, termsVersion: consentOf(body.acceptedTerms).version };
   })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
@@ -415,8 +416,8 @@ export const createProfile = createServerFn({ method: "POST" })
     const existing = await sql`select user_id from profiles where user_id = ${context.userId}`;
     if (existing.length) throw new Error("الحساب متسجل بالفعل");
     await sql`
-      insert into profiles (user_id, name, phone, address, area, role)
-      values (${context.userId}, ${data.name}, ${data.phone}, ${data.address}, ${data.area.name}, ${data.role})
+      insert into profiles (user_id, name, phone, address, area, role, terms_accepted_at, terms_version)
+      values (${context.userId}, ${data.name}, ${data.phone}, ${data.address}, ${data.area.name}, ${data.role}, now(), ${data.termsVersion})
     `;
     if (data.role === "technician") {
       try {
@@ -998,5 +999,127 @@ export const uploadShopImage = createServerFn({ method: "POST" })
     if (!rows.length) throw new Error("المحل مش عندك");
     return { imageUrl: saved };
   });
+
+async function requireDeletionAdmin(bearerToken?: string) {
+  const { getSessionUser } = await import("@/lib/auth/verify.server");
+  const { setResponseStatus } = await import("@tanstack/react-start/server");
+  const user = await getSessionUser(bearerToken);
+  if (!user || !isDeletionAdmin(user.email, process.env.DELETION_ADMIN_EMAILS)) {
+    setResponseStatus(404);
+    throw new Error("Not Found");
+  }
+  return user;
+}
+
+const deletionAdminMiddleware = createMiddleware({ type: "function" })
+  .client(async ({ next }) => {
+    const { getBearerToken } = await import("@/lib/auth/client");
+    return next({ sendContext: { bearerToken: getBearerToken() ?? undefined } });
+  })
+  .server(async ({ next, context }) => {
+    const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+    assertSameSiteRequest();
+    const admin = await requireDeletionAdmin(context.bearerToken);
+    return next({ context: { adminId: admin.id } });
+  });
+
+export type DeletionRequestView = {
+  id: number;
+  email: string;
+  name: string | null;
+  phone: string | null;
+  shopName: string | null;
+  status: "open" | "done";
+  createdAt: string;
+  doneAt: string | null;
+};
+
+export const getMyDeletionRequest = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<{ open: boolean }> => {
+    const sql = await getSql();
+    const rows = await sql<{ id: number }>`
+      select id from deletion_requests
+      where user_id = ${context.userId} and status = 'open'
+      limit 1
+    `;
+    return { open: rows.length > 0 };
+  });
+
+export const requestAccountDeletion = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<{ already: boolean }> => {
+    const sql = await getSql();
+    const people = await sql<{ email: string }>`
+      select email from "user" where id = ${context.userId}
+    `;
+    const email = people[0]?.email?.trim().toLowerCase() ?? "";
+    if (!email) throw new Error("تعذر قراءة إيميل الحساب");
+    try {
+      await sql`
+        insert into deletion_requests (user_id, email)
+        values (${context.userId}, ${email})
+      `;
+    } catch (err) {
+      const code = typeof err === "object" && err && "code" in err ? String(err.code) : "";
+      if (code === "23505") return { already: true };
+      throw err;
+    }
+    return { already: false };
+  });
+
+export const listDeletionRequests = createServerFn({ method: "GET" })
+  .middleware([deletionAdminMiddleware])
+  .handler(async (): Promise<DeletionRequestView[]> => {
+    const sql = await getSql();
+    const rows = await sql<{
+      id: number | string;
+      email: string;
+      name: string | null;
+      phone: string | null;
+      shop_name: string | null;
+      status: string;
+      created_at: string;
+      done_at: string | null;
+    }>`
+      select d.id, d.email, p.name, p.phone, s.shop_name, d.status,
+        d.created_at::text as created_at, d.done_at::text as done_at
+      from deletion_requests d
+      left join profiles p on p.user_id = d.user_id
+      left join shops s on s.owner_user_id = d.user_id
+      order by d.created_at desc
+      limit 100
+    `;
+    return rows.map((row) => ({
+      id: num(row.id),
+      email: row.email,
+      name: row.name,
+      phone: row.phone,
+      shopName: row.shop_name,
+      status: row.status === "done" ? "done" : "open",
+      createdAt: row.created_at,
+      doneAt: row.done_at,
+    }));
+  });
+
+export const reviewDeletionRequest = createServerFn({ method: "POST" })
+  .middleware([deletionAdminMiddleware])
+  .validator((input: unknown) => {
+    const id = num(input);
+    if (!Number.isInteger(id) || id < 1) throw new Error("طلب غير موجود");
+    return id;
+  })
+  .handler(async ({ data }): Promise<{ ok: true }> => {
+    const sql = await getSql();
+    const rows = await sql`
+      update deletion_requests
+      set status = 'done', done_at = now()
+      where id = ${data} and status = 'open'
+      returning id
+    `;
+    if (!rows.length) throw new Error("الطلب مش مفتوح");
+    return { ok: true };
+  });
+
 
 

@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { Link } from "@tanstack/react-router";
 import { Star } from "lucide-react";
 import { SHOP_PLACEHOLDER, phoneOk } from "@/lib/domain";
 
@@ -122,6 +123,44 @@ export function HouseMark() {
         <span className="font-semibold">أحمد شوقي</span>
       </div>
     </div>
+  );
+}
+
+export function LegalLinks({ tone = "muted" }: { tone?: "muted" | "on-pine" }) {
+  const look = tone === "on-pine" ? "text-pine-ink/80" : "text-muted";
+  return (
+    <p className={`flex items-center justify-center gap-3 text-xs ${look}`}>
+      <Link to="/privacy" className="underline">
+        سياسة الخصوصية
+      </Link>
+      <Link to="/terms" className="underline">
+        الشروط
+      </Link>
+    </p>
+  );
+}
+
+export function TermsConsent({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-start gap-3 text-sm">
+      <input
+        type="checkbox"
+        className="mt-1 size-4"
+        checked={checked}
+        required
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span>
+        أوافق على <Link to="/terms" className="underline">الشروط</Link> و{" "}
+        <Link to="/privacy" className="underline">سياسة الخصوصية</Link>
+      </span>
+    </label>
   );
 }
 

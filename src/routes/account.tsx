@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { UserButton } from "@/lib/auth/gates";
-import { saveShop, saveShopLocation, updateProfile, uploadShopImage } from "@/lib/api";
+import { getMyDeletionRequest, requestAccountDeletion, saveShop, saveShopLocation, updateProfile, uploadShopImage } from "@/lib/api";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
 import { PinMap } from "@/components/pin-map";
 import { Alert, AreaSelect, Button, Field, ShopPhoto, TextInput } from "@/components/ui";
@@ -219,8 +219,56 @@ function AccountBody() {
       </section>
       {note ? <p className="text-sm text-pine">{note}</p> : null}
       <Alert>{error}</Alert>
+      <DeletionRequest />
       <UserButton />
     </div>
+  );
+}
+
+function DeletionRequest() {
+  const [open, setOpen] = useState<boolean | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancel = false;
+    getMyDeletionRequest()
+      .then((row) => {
+        if (!cancel) setOpen(row.open);
+      })
+      .catch(() => {
+        if (!cancel) setOpen(false);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, []);
+
+  return (
+    <section className="space-y-2 rounded-xl border border-line p-4">
+      <h2 className="font-semibold">حذف الحساب</h2>
+      <p className="text-sm text-muted">الطلب بيوصل للمراجعة. الحساب والبيانات ما بتتمسحش تلقائي.</p>
+      {open ? (
+        <p className="text-sm">طلبك وصل، وهنتراجع عليه.</p>
+      ) : (
+        <Button
+          type="button"
+          variant="danger"
+          disabled={busy || open == null}
+          onClick={() => {
+            setBusy(true);
+            setError("");
+            void requestAccountDeletion()
+              .then(() => setOpen(true))
+              .catch((err) => setError(errMsg(err)))
+              .finally(() => setBusy(false));
+          }}
+        >
+          طلب حذف حسابي وبياناتي
+        </Button>
+      )}
+      <Alert>{error}</Alert>
+    </section>
   );
 }
 

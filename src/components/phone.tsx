@@ -6,7 +6,7 @@ import { signOut } from "@/lib/auth/client";
 import { useCurrentUser, useCurrentUserState } from "@/lib/auth/use-current-user";
 import { createProfile, getProfile } from "@/lib/api";
 import { AREAS, MERCHANT_BLOCKED, errMsg, type Mode, type Profile } from "@/lib/domain";
-import { Alert, AreaSelect, Boot, Button, Field, HouseMark, TextInput } from "@/components/ui";
+import { Alert, AreaSelect, Boot, Button, Field, HouseMark, LegalLinks, TermsConsent, TextInput } from "@/components/ui";
 
 type Ctx = {
   profile: Profile | null;
@@ -134,6 +134,7 @@ function Onboarding() {
   const [inviteCode, setInviteCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [terms, setTerms] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -144,8 +145,8 @@ function Onboarding() {
       await createProfile({
         data:
           role === "technician"
-            ? { role, name, phone, address, area, shopName, discount: 15, inviteCode }
-            : { role, name, phone, address, area, shopName, discount: 15 },
+            ? { role, name, phone, address, area, shopName, discount: 15, inviteCode, acceptedTerms: terms }
+            : { role, name, phone, address, area, shopName, discount: 15, acceptedTerms: terms },
       });
       const next = await ctx.refresh();
       if (next?.shop) ctx.setMode("tech");
@@ -156,7 +157,7 @@ function Onboarding() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col px-4 pt-8 pb-16">
+    <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col px-4 pt-8 pb-28">
       <p className="text-sm text-muted">Phone Touch</p>
       <h1 className="mt-2 text-3xl font-semibold leading-tight">لمسة</h1>
       <p className="mt-2 text-muted">قبل الطلبات، نحتاج اسمك ورقم تليفونك وعنوانك.</p>
@@ -217,18 +218,22 @@ function Onboarding() {
               </Field>
             </>
           ) : null}
+          <TermsConsent checked={terms} onChange={setTerms} />
           <Alert>{error}</Alert>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={() => setRole(null)} disabled={busy}>
               رجوع
             </Button>
-            <Button type="submit" className="flex-1" disabled={busy}>
+            <Button type="submit" className="flex-1" disabled={busy || !terms}>
               {busy ? "لحظة..." : "حفظ وبدء"}
             </Button>
           </div>
         </form>
       )}
-      <footer className="fixed inset-x-0 bottom-0 z-20">
+      <footer className="fixed inset-x-0 bottom-0 z-20 bg-bg">
+        <div className="py-2">
+          <LegalLinks />
+        </div>
         <HouseMark />
       </footer>
     </main>
@@ -284,8 +289,11 @@ export function Shell({ children }: { children: ReactNode }) {
           )}
         </div>
       </header>
-      <main className="mx-auto w-full max-w-xl px-4 pt-4 pb-40">{children}</main>
+      <main className="mx-auto w-full max-w-xl px-4 pt-4 pb-48">{children}</main>
       <nav className="dock fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg-elev">
+        <div className="py-1.5">
+          <LegalLinks />
+        </div>
         <HouseMark />
         <div className="mx-auto flex max-w-xl">
           {NAV.map((item) => {

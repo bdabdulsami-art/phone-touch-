@@ -4,7 +4,7 @@ import { authClient, authEnabled } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { createProfile } from "@/lib/api";
 import { AREAS, errMsg } from "@/lib/domain";
-import { Alert, AreaSelect, Boot, Button, Field, HouseMark, TextInput } from "@/components/ui";
+import { Alert, AreaSelect, Boot, Button, Field, HouseMark, LegalLinks, TermsConsent, TextInput } from "@/components/ui";
 
 export const Route = createFileRoute("/login")({ component: Login });
 
@@ -35,6 +35,7 @@ function Login() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [stay, setStay] = useState(false);
+  const [terms, setTerms] = useState(false);
 
   if (isPending) return <Boot />;
   if (user && !stay) return <Navigate to="/" />;
@@ -50,6 +51,7 @@ function Login() {
         shopName,
         discount: 15,
         inviteCode,
+        acceptedTerms: terms,
       },
     });
   }
@@ -92,7 +94,7 @@ function Login() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-4 py-10 pb-16">
+    <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-4 py-10 pb-28">
       <p className="text-sm text-muted">Phone Touch</p>
       <h1 className="mt-2 text-3xl font-semibold leading-tight">صيانة الموبايل، من غير ما تلف.</h1>
       <p className="mt-3 max-w-md text-muted">
@@ -168,7 +170,8 @@ function Login() {
               required
             />
           </Field>
-          <Button type="submit" className="w-full" disabled={busy}>
+          {emailMode === "up" ? <TermsConsent checked={terms} onChange={setTerms} /> : null}
+          <Button type="submit" className="w-full" disabled={busy || (emailMode === "up" && !terms)}>
             {busy ? "لحظة..." : emailMode === "up" ? "إنشاء الحساب" : "دخول"}
           </Button>
           <Alert>{error}</Alert>
@@ -176,7 +179,10 @@ function Login() {
       ) : (
         <p className="mt-8 text-sm text-muted">تسجيل الدخول غير مفعّل.</p>
       )}
-      <footer className="fixed inset-x-0 bottom-0 z-20">
+      <footer className="fixed inset-x-0 bottom-0 z-20 bg-bg">
+        <div className="py-2">
+          <LegalLinks />
+        </div>
         <HouseMark />
       </footer>
     </main>

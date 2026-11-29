@@ -60,9 +60,20 @@ test("app migrations live in the globbed directory and the auth source stays put
   const migrationsDir = join(projectRoot(), "migrations");
   assert.deepEqual(
     pendingMigrations(readdirSync(migrationsDir), []).map((m) => m.name),
-    ["0001_auth.sql", "0002_phone_touch.sql", "0003_asyut_kafr.sql", "0004_merchant_status.sql", "0005_shop_image_order_contact.sql", "0006_drop_demo.sql", "0007_locations.sql"],
+    ["0001_auth.sql", "0002_phone_touch.sql", "0003_asyut_kafr.sql", "0004_merchant_status.sql", "0005_shop_image_order_contact.sql", "0006_drop_demo.sql", "0007_locations.sql", "0008_legal.sql"],
   );
   assert.ok(readdirSync(join(migrationsDir, "auth")).includes("0001_auth.sql"));
+});
+
+test("legal migration keeps a deletion request after the account is gone", () => {
+  const sql = readFileSync(join(projectRoot(), "migrations", "0008_legal.sql"), "utf8");
+  assert.match(sql, /terms_accepted_at timestamptz/);
+  assert.match(sql, /terms_version text/);
+  assert.match(sql, /user_id text references "user"\(id\) on delete set null/);
+  assert.match(sql, /email text not null/);
+  assert.match(sql, /done_at timestamptz/);
+  assert.match(sql, /where status = 'open' and user_id is not null/);
+  assert.doesNotMatch(sql, /delete from/i);
 });
 
 test("this workspace's auth schema copy is byte-identical to its source", () => {

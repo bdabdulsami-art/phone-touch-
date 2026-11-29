@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import QRCode from "qrcode";
-import { HouseMark } from "@/components/ui";
+import { HouseMark, LegalLinks } from "@/components/ui";
 import { clearInstalled, installedFlag, isStandaloneDisplay, markInstalled } from "@/lib/pwa-install";
 
 const SHARE_BLURB = "ثبّت لمسة على موبايلك: أقرب محل صيانة، خصم واضح، وتتبع للطلب لحد ما الجهاز يرجع.";
@@ -164,6 +164,7 @@ function InstallPage() {
             مشاركة على واتساب
           </a>
         </section>
+        <LegalLinks />
       </main>
     </div>
   );

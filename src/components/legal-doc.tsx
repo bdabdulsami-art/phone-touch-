@@ -1,0 +1,35 @@
+import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { HouseMark, LegalLinks } from "@/components/ui";
+import { LEGAL_CONTACT } from "@/lib/legal";
+
+export function LegalDoc({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="min-h-dvh bg-bg">
+      <main className="mx-auto w-full max-w-xl space-y-6 px-4 py-8 pb-16">
+        <Link to="/" className="text-sm text-muted">
+          لمسة
+        </Link>
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        <div className="space-y-5 text-sm leading-7">{children}</div>
+      </main>
+      <footer>
+        <div className="py-3">
+          <LegalLinks />
+        </div>
+        <HouseMark />
+      </footer>
+    </div>
+  );
+}
+
+export function LegalContact() {
+  return (
+    <section className="space-y-1">
+      <h2 className="text-base font-semibold">التواصل</h2>
+      <p>الاسم: {LEGAL_CONTACT.name}</p>
+      <p>البريد: {LEGAL_CONTACT.email}</p>
+      <p>الهاتف: {LEGAL_CONTACT.phone}</p>
+    </section>
+  );
+}
