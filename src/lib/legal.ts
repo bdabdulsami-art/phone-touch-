@@ -1,9 +1,11 @@
 export const TERMS_VERSION = "2026-11";
 
 export const LEGAL_CONTACT = {
-  name: "[الاسم]",
-  email: "[البريد]",
-  phone: "[الهاتف]",
+  name: "فريق لمسة",
+  email: "abdelsamie963@gmail.com",
+  phone: "+201061423907",
+  whatsapp: "https://wa.me/201061423907",
+  reply: "نرد خلال 24 ساعة",
 } as const;
 
 export function consentOf(value: unknown): { version: string } {

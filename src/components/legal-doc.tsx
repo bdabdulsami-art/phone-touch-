@@ -28,8 +28,19 @@ export function LegalContact() {
     <section className="space-y-1">
       <h2 className="text-base font-semibold">التواصل</h2>
       <p>الاسم: {LEGAL_CONTACT.name}</p>
-      <p>البريد: {LEGAL_CONTACT.email}</p>
-      <p>الهاتف: {LEGAL_CONTACT.phone}</p>
+      <p>
+        البريد:{" "}
+        <a className="underline" href={`mailto:${LEGAL_CONTACT.email}`}>
+          {LEGAL_CONTACT.email}
+        </a>
+      </p>
+      <p>
+        الهاتف/واتساب:{" "}
+        <a className="underline" href={LEGAL_CONTACT.whatsapp} dir="ltr">
+          {LEGAL_CONTACT.phone}
+        </a>
+      </p>
+      <p>{LEGAL_CONTACT.reply}</p>
     </section>
   );
 }
