@@ -45,3 +45,13 @@ export const authMiddleware = createMiddleware({ type: "function" })
     const userId = await requireUserId(context.bearerToken);
     return next({ context: { userId } });
   });
+
+/**
+ * Same-origin guard for public reads (shop list and shop page).
+ * No session required. Must not be used for orders, profiles, or writes.
+ */
+export const publicReadMiddleware = createMiddleware({ type: "function" }).server(async ({ next }) => {
+  const { assertSameSiteRequest } = await import("./isolation.server");
+  assertSameSiteRequest();
+  return next();
+});

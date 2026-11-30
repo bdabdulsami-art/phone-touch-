@@ -144,26 +144,29 @@ export function ClientHome() {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">عروض الإكسسوارات</h2>
-        <div className="scroller -mx-4 flex gap-3 overflow-x-auto px-4">
-          {deals.map((deal) => (
-            <Link
-              key={deal.id}
-              to="/shop/$shopId"
-              params={{ shopId: String(deal.shopId) }}
-              className="w-40 shrink-0 overflow-hidden rounded-xl border border-line bg-bg-elev"
-            >
-              <img src={deal.imageUrl} alt="" className="aspect-square w-full object-cover" />
-              <div className="space-y-1 p-3">
-                <p className="line-clamp-2 text-sm font-medium">{deal.name}</p>
-                <p className="text-xs text-muted">{deal.shopName}</p>
-                <p className="text-sm">
-                  <s className="text-subtle">{formatMoney(deal.price)}</s>{" "}
-                  <span className="font-medium tabular-nums">{formatMoney(deal.discountPrice)}</span>
-                </p>
-              </div>
-            </Link>
-          ))}
-        </div>
+        {shops != null && deals.length === 0 ? <p className="text-sm text-muted">لا توجد عروض الآن</p> : null}
+        {deals.length > 0 ? (
+          <div className="scroller -mx-4 flex gap-3 overflow-x-auto px-4">
+            {deals.map((deal) => (
+              <Link
+                key={deal.id}
+                to="/shop/$shopId"
+                params={{ shopId: String(deal.shopId) }}
+                className="w-40 shrink-0 overflow-hidden rounded-xl border border-line bg-bg-elev"
+              >
+                <img src={deal.imageUrl} alt="" className="aspect-square w-full object-cover" />
+                <div className="space-y-1 p-3">
+                  <p className="line-clamp-2 text-sm font-medium">{deal.name}</p>
+                  <p className="text-xs text-muted">{deal.shopName}</p>
+                  <p className="text-sm">
+                    <s className="text-subtle">{formatMoney(deal.price)}</s>{" "}
+                    <span className="font-medium tabular-nums">{formatMoney(deal.discountPrice)}</span>
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        ) : null}
       </section>
 
       <section className="space-y-3">

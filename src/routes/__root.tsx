@@ -1,8 +1,9 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { PhoneProvider } from "@/components/phone";
 import { PwaRegister } from "@/components/pwa-register";
+import { HouseMark, LegalLinks } from "@/components/ui";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "لمسة — Phone Touch";
@@ -37,6 +38,7 @@ export const Route = createRootRoute({
       },
     ],
   }),
+  notFoundComponent: NotFoundPage,
   component: () => (
     <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
@@ -55,3 +57,29 @@ export const Route = createRootRoute({
     </html>
   ),
 });
+
+function NotFoundPage() {
+  return (
+    <div className="min-h-dvh bg-bg text-ink">
+      <main className="mx-auto grid min-h-[70dvh] w-full max-w-xl place-items-center px-4 text-center">
+        <div className="space-y-3">
+          <p className="text-sm text-muted">404</p>
+          <h1 className="text-2xl font-semibold">الصفحة غير موجودة</h1>
+          <p className="text-sm text-muted">الرابط مش موجود في لمسة.</p>
+          <Link
+            to="/"
+            className="inline-flex h-11 items-center rounded-md bg-pine px-4 text-sm font-medium text-pine-ink"
+          >
+            الرئيسية
+          </Link>
+        </div>
+      </main>
+      <footer>
+        <div className="py-3">
+          <LegalLinks />
+        </div>
+        <HouseMark />
+      </footer>
+    </div>
+  );
+}

@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ClipboardList, Home, UserRound } from "lucide-react";
-import { RedirectToSignIn } from "@/lib/auth/gates";
 import { signOut } from "@/lib/auth/client";
 import { useCurrentUser, useCurrentUserState } from "@/lib/auth/use-current-user";
 import { createProfile, getProfile } from "@/lib/api";
 import { AREAS, MERCHANT_BLOCKED, errMsg, type Mode, type Profile } from "@/lib/domain";
+import { safeNext } from "@/lib/return-path";
 import { Alert, AreaSelect, Boot, Button, Field, HouseMark, LegalLinks, TermsConsent, TextInput } from "@/components/ui";
 
 type Ctx = {
@@ -102,15 +102,16 @@ export async function leaveIfBlocked(err: unknown) {
 export function Gate({ children }: { children: ReactNode }) {
   const { user, isPending } = useCurrentUserState();
   const ctx = useContext(PhoneCtx);
+  const here = useRouterState({ select: (s) => s.location.href });
   if (isPending || !ctx || ctx.loading) return <Boot />;
-  if (!user) return <RedirectToSignIn />;
+  if (!user) return <Navigate to="/login" search={{ next: safeNext(here) }} />;
   if (ctx.failed) {
     return (
       <main className="mx-auto grid min-h-dvh max-w-xl place-items-center px-4 text-center">
         <div className="space-y-3">
           <p className="text-lg font-semibold">تعذر تحميل الحساب</p>
           <p className="text-sm text-muted">جرّب تسجيل الدخول من جديد.</p>
-          <Link to="/login" className="inline-flex h-11 items-center rounded-md bg-pine px-4 text-sm font-medium text-pine-ink">
+          <Link to="/login" search={{ next: "/" }} className="inline-flex h-11 items-center rounded-md bg-pine px-4 text-sm font-medium text-pine-ink">
             تسجيل الدخول
           </Link>
         </div>
@@ -247,9 +248,13 @@ const NAV = [
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { mode, setMode, profile } = usePhone();
+  const ctx = useContext(PhoneCtx);
+  if (!ctx) throw new Error("phone");
+  const { mode, setMode, profile } = ctx;
+  const { user } = useCurrentUserState();
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const here = useRouterState({ select: (s) => s.location.href });
 
   return (
     <div className="min-h-dvh">
@@ -262,7 +267,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <span className="block text-xs text-muted">Phone Touch</span>
             </span>
           </Link>
-          {profile.shop ? (
+          {profile?.shop ? (
             <div className="flex rounded-md border border-line bg-bg-elev p-1">
               {(
                 [
@@ -284,8 +289,12 @@ export function Shell({ children }: { children: ReactNode }) {
                 </button>
               ))}
             </div>
-          ) : (
+          ) : profile ? (
             <span className="text-sm text-muted">{profile.area}</span>
+          ) : user ? null : (
+            <Link to="/login" search={{ next: safeNext(here) }} className="text-sm font-medium text-pine">
+              دخول
+            </Link>
           )}
         </div>
       </header>
@@ -299,12 +308,17 @@ export function Shell({ children }: { children: ReactNode }) {
           {NAV.map((item) => {
             const active = item.to === "/" ? path === "/" : path.startsWith(item.to);
             const Icon = item.icon;
+            const look = `flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs ${active ? "text-pine" : "text-muted"}`;
+            if (!user && item.to !== "/") {
+              return (
+                <Link key={item.to} to="/login" search={{ next: safeNext(item.to) }} className={look}>
+                  <Icon className="size-5" strokeWidth={1.75} />
+                  {item.label}
+                </Link>
+              );
+            }
             return (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs ${active ? "text-pine" : "text-muted"}`}
-              >
+              <Link key={item.to} to={item.to} className={look}>
                 <Icon className="size-5" strokeWidth={1.75} />
                 {item.label}
               </Link>

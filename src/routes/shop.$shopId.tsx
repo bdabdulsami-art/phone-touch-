@@ -2,20 +2,20 @@ import { useEffect, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { getShop } from "@/lib/api";
-import { Gate, Shell } from "@/components/phone";
+import { Shell } from "@/components/phone";
 import { Discount, PhoneActions, ShopPhoto, Stars } from "@/components/ui";
 import { DirectionsLink, PinMap } from "@/components/pin-map";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { safeNext } from "@/lib/return-path";
 import { errMsg, formatMoney, formatWhen, type Product, type Review, type Shop } from "@/lib/domain";
 
 export const Route = createFileRoute("/shop/$shopId")({ component: ShopPage });
 
 function ShopPage() {
   return (
-    <Gate>
-      <Shell>
-        <ShopBody />
-      </Shell>
-    </Gate>
+    <Shell>
+      <ShopBody />
+    </Shell>
   );
 }
 
@@ -66,7 +66,7 @@ function ShopBody() {
             <DirectionsLink lat={shop.lat} lng={shop.lng} />
           </div>
         ) : (
-          <p className="text-sm text-muted">المحل لسه محدّدش موقعه على الخريطة.</p>
+          <p className="text-sm text-muted">المحل لم يحدد موقعه بعد</p>
         )}
         <Stars value={shop.rating} count={shop.reviewCount} />
         <p className="text-sm">{shop.about}</p>
@@ -80,13 +80,9 @@ function ShopBody() {
           </p>
         ) : null}
       </header>
-      <Link
-        to="/order/new"
-        search={{ shop: shop.id }}
-        className="inline-flex h-11 w-full items-center justify-center rounded-md bg-pine text-sm font-medium text-pine-ink"
-      >
+      <OrderLink shopId={shop.id} className="inline-flex h-11 w-full items-center justify-center rounded-md bg-pine text-sm font-medium text-pine-ink">
         اطلب صيانة
-      </Link>
+      </OrderLink>
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">الإكسسوارات</h2>
         {products.length === 0 ? <p className="text-sm text-muted">مفيش منتجات معروضة دلوقتي.</p> : null}
@@ -100,13 +96,13 @@ function ShopBody() {
                   <s className="text-subtle">{formatMoney(product.price)}</s>{" "}
                   <span className="font-medium">{formatMoney(product.discountPrice)}</span>
                 </p>
-                <Link
-                  to="/order/new"
-                  search={{ shop: shop.id, product: product.id }}
+                <OrderLink
+                  shopId={shop.id}
+                  productId={product.id}
                   className="inline-flex h-10 w-full items-center justify-center rounded-md border border-line text-sm"
                 >
                   اطلبه
-                </Link>
+                </OrderLink>
               </div>
             </li>
           ))}
@@ -128,5 +124,38 @@ function ShopBody() {
         </ul>
       </section>
     </div>
+  );
+}
+
+function OrderLink({
+  shopId,
+  productId,
+  className,
+  children,
+}: {
+  shopId: number;
+  productId?: number;
+  className: string;
+  children: string;
+}) {
+  const { user, isPending } = useCurrentUserState();
+  const next = safeNext(
+    productId == null ? `/order/new?shop=${shopId}` : `/order/new?shop=${shopId}&product=${productId}`,
+  );
+  if (!isPending && !user) {
+    return (
+      <Link to="/login" search={{ next }} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <Link
+      to="/order/new"
+      search={productId == null ? { shop: shopId } : { shop: shopId, product: productId }}
+      className={className}
+    >
+      {children}
+    </Link>
   );
 }

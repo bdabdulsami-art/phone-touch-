@@ -1,6 +1,6 @@
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
-import { authMiddleware } from "@/lib/auth/middleware";
+import { authMiddleware, publicReadMiddleware } from "@/lib/auth/middleware";
 import {
   DELIVERY_FEE,
   DISCOUNTS,
@@ -530,7 +530,7 @@ export const setDiscount = createServerFn({ method: "POST" })
   });
 
 export const getCatalog = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
+  .middleware([publicReadMiddleware])
   .handler(async (): Promise<{ shops: Shop[]; products: Product[] }> => {
     const sql = await getSql();
     await syncPublicMerchants(sql);
@@ -562,7 +562,7 @@ export const getShop = createServerFn({ method: "GET" })
     if (!Number.isInteger(id) || id < 1) throw new Error("محل غير موجود");
     return id;
   })
-  .middleware([authMiddleware])
+  .middleware([publicReadMiddleware])
   .handler(async ({ data: id }): Promise<{ shop: Shop; products: Product[]; reviews: Review[] }> => {
     const sql = await getSql();
     await syncPublicMerchants(sql);

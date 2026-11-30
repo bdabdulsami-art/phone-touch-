@@ -1,12 +1,18 @@
 import { useState, type FormEvent } from "react";
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { authClient, authEnabled } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { createProfile } from "@/lib/api";
 import { AREAS, errMsg } from "@/lib/domain";
+import { safeNext } from "@/lib/return-path";
 import { Alert, AreaSelect, Boot, Button, Field, HouseMark, LegalLinks, TermsConsent, TextInput } from "@/components/ui";
 
-export const Route = createFileRoute("/login")({ component: Login });
+export const Route = createFileRoute("/login")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    next: safeNext(search.next),
+  }),
+  component: Login,
+});
 
 function authError(message: string) {
   if (/too many requests/i.test(message)) {
@@ -36,9 +42,13 @@ function Login() {
   const [busy, setBusy] = useState(false);
   const [stay, setStay] = useState(false);
   const [terms, setTerms] = useState(false);
+  const { next } = Route.useSearch();
 
   if (isPending) return <Boot />;
-  if (user && !stay) return <Navigate to="/" />;
+  if (user && !stay) {
+    if (typeof window !== "undefined") window.location.replace(next);
+    return <Boot />;
+  }
 
   async function claimShop() {
     await createProfile({
@@ -64,13 +74,13 @@ function Login() {
     try {
       if (emailMode === "up" && kind === "shop" && stay && user) {
         await claimShop();
-        window.location.href = "/";
+        window.location.href = next;
         return;
       }
       const result =
         emailMode === "up"
-          ? await authClient.signUp.email({ email, password, name, callbackURL: "/" })
-          : await authClient.signIn.email({ email, password, callbackURL: "/" });
+          ? await authClient.signUp.email({ email, password, name, callbackURL: next })
+          : await authClient.signIn.email({ email, password, callbackURL: next });
       if (result.error) {
         setError(authError(result.error.message ?? "تعذر الدخول"));
         setBusy(false);
@@ -86,7 +96,7 @@ function Login() {
           return;
         }
       }
-      window.location.href = "/";
+      window.location.href = next;
     } catch (err) {
       setError(authError(errMsg(err)));
       setBusy(false);

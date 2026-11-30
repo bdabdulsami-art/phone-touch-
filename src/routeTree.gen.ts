@@ -10,9 +10,13 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AboutRouteImport } from './routes/about'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as InstallRouteImport } from './routes/install'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AdminDeletionsRouteImport } from './routes/admin.deletions'
 import { Route as OrderNewRouteImport } from './routes/order.new'
 import { Route as OrdersIndexRouteImport } from './routes/orders.index'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
@@ -22,6 +26,11 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccountRoute = AccountRouteImport.update({
@@ -37,6 +46,21 @@ const InstallRoute = InstallRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminDeletionsRoute = AdminDeletionsRouteImport.update({
+  id: '/admin/deletions',
+  path: '/admin/deletions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OrderNewRoute = OrderNewRouteImport.update({
@@ -67,9 +91,13 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/account': typeof AccountRoute
   '/install': typeof InstallRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
+  '/admin/deletions': typeof AdminDeletionsRoute
   '/order/new': typeof OrderNewRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/shop/$shopId': typeof ShopShopIdRoute
@@ -78,9 +106,13 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/account': typeof AccountRoute
   '/install': typeof InstallRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
+  '/admin/deletions': typeof AdminDeletionsRoute
   '/order/new': typeof OrderNewRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/shop/$shopId': typeof ShopShopIdRoute
@@ -90,9 +122,13 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/account': typeof AccountRoute
   '/install': typeof InstallRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
+  '/admin/deletions': typeof AdminDeletionsRoute
   '/order/new': typeof OrderNewRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/shop/$shopId': typeof ShopShopIdRoute
@@ -103,9 +139,13 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/about'
     | '/account'
     | '/install'
     | '/login'
+    | '/privacy'
+    | '/terms'
+    | '/admin/deletions'
     | '/order/new'
     | '/orders/$orderId'
     | '/shop/$shopId'
@@ -114,9 +154,13 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/about'
     | '/account'
     | '/install'
     | '/login'
+    | '/privacy'
+    | '/terms'
+    | '/admin/deletions'
     | '/order/new'
     | '/orders/$orderId'
     | '/shop/$shopId'
@@ -125,9 +169,13 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/about'
     | '/account'
     | '/install'
     | '/login'
+    | '/privacy'
+    | '/terms'
+    | '/admin/deletions'
     | '/order/new'
     | '/orders/$orderId'
     | '/shop/$shopId'
@@ -137,9 +185,13 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AboutRoute: typeof AboutRoute
   AccountRoute: typeof AccountRoute
   InstallRoute: typeof InstallRoute
   LoginRoute: typeof LoginRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
+  AdminDeletionsRoute: typeof AdminDeletionsRoute
   OrderNewRoute: typeof OrderNewRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
   ShopShopIdRoute: typeof ShopShopIdRoute
@@ -154,6 +206,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/account': {
@@ -175,6 +234,27 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/deletions': {
+      id: '/admin/deletions'
+      path: '/admin/deletions'
+      fullPath: '/admin/deletions'
+      preLoaderRoute: typeof AdminDeletionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/order/new': {
@@ -217,9 +297,13 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AboutRoute: AboutRoute,
   AccountRoute: AccountRoute,
   InstallRoute: InstallRoute,
   LoginRoute: LoginRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
+  AdminDeletionsRoute: AdminDeletionsRoute,
   OrderNewRoute: OrderNewRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
   ShopShopIdRoute: ShopShopIdRoute,

@@ -57,6 +57,9 @@ export function TechHome() {
       <div className="rise space-y-2">
         <h1 className="text-2xl font-semibold">{shop.shopName}</h1>
         <p className="text-sm font-medium">طلبك قيد المراجعة</p>
+        <p className="text-sm text-muted">
+          نراجع طلبك عادةً خلال 24 ساعة وسنُعلمك عند القبول، وبعدها تضيف موقعك وصورتك وخدماتك.
+        </p>
       </div>
     );
   }

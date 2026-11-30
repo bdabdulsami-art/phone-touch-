@@ -142,6 +142,9 @@ function AccountBody() {
         ) : profile.shop.merchantStatus === "pending" ? (
           <div className="space-y-3">
             <p className="text-sm font-medium">طلبك قيد المراجعة</p>
+            <p className="text-sm text-muted">
+              نراجع طلبك عادةً خلال 24 ساعة وسنُعلمك عند القبول، وبعدها تضيف موقعك وصورتك وخدماتك.
+            </p>
             <ShopImageForm imageUrl={profile.shop.imageUrl} onSaved={refresh} />
             <ShopPinForm
               lat={profile.shop.lat}
