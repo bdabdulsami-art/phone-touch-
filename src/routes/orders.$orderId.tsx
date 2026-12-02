@@ -6,7 +6,7 @@ import { RepairPhotosPicker } from "@/components/repair-photos";
 import { decidePrice, setRepairPrice } from "@/lib/api-pricing";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
 import { Alert, Button, Field, PhoneActions, ShopPhoto, Stars, TextArea, TextInput } from "@/components/ui";
-import { DirectionsLink, PinMap } from "@/components/pin-map";
+import { DirectionsLink, GoogleMapEmbed } from "@/components/pin-map";
 import {
   actionLabel,
   displayStatus,
@@ -100,7 +100,7 @@ function ClientFacts({ order }: { order: OrderView }) {
       )}
       {order.clientLat != null && order.clientLng != null ? (
         <div className="space-y-2">
-          <PinMap lat={order.clientLat} lng={order.clientLng} />
+          <GoogleMapEmbed lat={order.clientLat} lng={order.clientLng} title="موقع العميل" />
           <DirectionsLink lat={order.clientLat} lng={order.clientLng} />
         </div>
       ) : (
