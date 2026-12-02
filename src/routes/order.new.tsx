@@ -41,6 +41,7 @@ function OrderBody() {
   const [brand, setBrand] = useState("");
   const [model, setModel] = useState("");
   const [service, setService] = useState<ServiceType>("delivery");
+  const [qty, setQty] = useState(1);
   const [image, setImage] = useState("");
   const [share, setShare] = useState(false);
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
@@ -78,6 +79,7 @@ function OrderBody() {
           shopId: shop.id,
           kind: accessory ? "accessory" : "repair",
           productId: product?.id,
+          quantity: accessory ? qty : 1,
           problem: accessory ? problem || product?.name || "" : problem,
           brand: accessory ? "" : brand,
           model: accessory ? "" : model,
@@ -100,7 +102,7 @@ function OrderBody() {
   if (!shop) return <div className="h-40 animate-pulse rounded-xl bg-line" />;
 
   const delivery = service === "delivery";
-  const goods = accessory ? product!.discountPrice : 0;
+  const goods = accessory ? product!.discountPrice * qty : 0;
   const totalKnown = goods + (delivery ? DELIVERY_FEE : 0);
 
   return (
@@ -117,6 +119,33 @@ function OrderBody() {
             : `خصم الصيانة في ${shop.shopName}: ${shop.discount}% على أجرة الإصلاح بعد الفحص.`}
         </p>
       </div>
+
+      {accessory ? (
+        <div className="flex items-center justify-between rounded-xl border border-line bg-bg-elev p-4">
+          <span className="text-sm font-medium">الكمية</span>
+          <span className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="تقليل الكمية"
+              disabled={qty <= 1}
+              onClick={() => setQty((q) => Math.max(1, q - 1))}
+              className="grid size-9 place-items-center rounded-md border border-line text-lg disabled:opacity-40"
+            >
+              −
+            </button>
+            <span className="w-6 text-center text-sm font-semibold tabular-nums">{qty}</span>
+            <button
+              type="button"
+              aria-label="زيادة الكمية"
+              disabled={qty >= 99}
+              onClick={() => setQty((q) => Math.min(99, q + 1))}
+              className="grid size-9 place-items-center rounded-md border border-line text-lg disabled:opacity-40"
+            >
+              +
+            </button>
+          </span>
+        </div>
+      ) : null}
 
       {accessory ? null : (
         <>
@@ -160,7 +189,7 @@ function OrderBody() {
           active={service === "walk_in"}
           icon={<Store className="size-5" strokeWidth={1.75} />}
           title="هروح بنفسي"
-          body="من غير تكلفة توصيل. تستلم من المحل لما يخلّص."
+          body={accessory ? "من غير تكلفة توصيل. تستلم من المحل لما المنتج يبقى جاهز." : "من غير تكلفة توصيل. تستلم من المحل لما يخلّص."}
           onClick={() => setService("walk_in")}
         />
       </div>
@@ -176,7 +205,10 @@ function OrderBody() {
 
       <div className="rounded-xl border border-line bg-bg-elev p-4 text-sm">
         {accessory ? (
-          <p>سعر المنتج {formatMoney(goods)}</p>
+          <p>
+            سعر المنتج {formatMoney(product?.discountPrice ?? 0)}
+            {qty > 1 ? ` × ${qty} = ${formatMoney(goods)}` : ""}
+          </p>
         ) : (
           <p>
             تكلفة الإصلاح تتحدد بعد الفحص، والخصم {shop.discount}%. بعد الفحص، المحل هيحدد

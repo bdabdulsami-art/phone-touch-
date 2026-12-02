@@ -260,6 +260,7 @@ type OrderSql = {
   kind: OrderKind;
   product_name: string | null;
   price_egp: number | string | null;
+  quantity: number | string | null;
   problem_description: string;
   service_type: ServiceType;
   delivery_cost_client: number | string;
@@ -304,6 +305,7 @@ function mapOrder(row: OrderSql, userId: string, withImage: boolean): OrderView 
     kind: row.kind,
     productName: row.product_name,
     price: row.price_egp == null ? null : num(row.price_egp),
+    quantity: Math.max(1, num(row.quantity ?? 1)),
     problem: row.problem_description,
     serviceType: row.service_type,
     deliveryClient: num(row.delivery_cost_client),
@@ -620,6 +622,10 @@ export const createOrder = createServerFn({ method: "POST" })
     const brand = text(body.brand, 40);
     const model = text(body.model, 60);
     const productId = body.productId == null ? null : num(body.productId);
+    const quantity = body.quantity == null ? 1 : num(body.quantity);
+    if (kind === "accessory" && (!Number.isInteger(quantity) || quantity < 1 || quantity > 99)) {
+      throw new Error("اختار كمية من ١ لـ ٩٩");
+    }
     const deviceImage = imageOf(body.deviceImage, kind === "repair");
     const share = body.shareLocation === true;
     const clientLat = share ? coordOf(body.clientLat, "lat") : null;
@@ -627,7 +633,7 @@ export const createOrder = createServerFn({ method: "POST" })
     if (kind === "repair" && problem.length < 8) throw new Error("اوصف العطل في جملة واضحة");
     if (kind === "repair" && brand.length < 2) throw new Error("اكتب ماركة الجهاز");
     if (kind === "repair" && model.length < 1) throw new Error("اكتب موديل الجهاز");
-    return { shopId, kind, serviceType, problem, productId, deviceImage, brand, model, clientLat, clientLng };
+    return { shopId, kind, serviceType, problem, productId, quantity: kind === "accessory" ? quantity : 1, deviceImage, brand, model, clientLat, clientLng };
   })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
@@ -677,17 +683,17 @@ export const createOrder = createServerFn({ method: "POST" })
       const product = products[0];
       if (!product) throw new Error("المنتج مش موجود في المحل ده");
       productName = product.name;
-      price = num(product.discount_price_egp);
+      price = num(product.discount_price_egp) * data.quantity;
       productId = num(product.id);
     }
     const delivery = data.serviceType === "delivery";
     const rows = await sql<{ id: number }>`
       insert into orders (
-        client_id, shop_id, kind, product_id, product_name, price_egp, device_image,
+        client_id, shop_id, kind, product_id, product_name, price_egp, quantity, device_image,
         device_brand, device_model, client_phone, client_address, client_area, client_lat, client_lng,
         problem_description, service_type, delivery_cost_client, delivery_cost_tech, status
       ) values (
-        ${context.userId}, ${data.shopId}, ${data.kind}, ${productId}, ${productName}, ${price},
+        ${context.userId}, ${data.shopId}, ${data.kind}, ${productId}, ${productName}, ${price}, ${data.quantity},
         ${data.deviceImage}, ${data.brand}, ${data.model}, ${person.phone}, ${person.address}, ${person.area},
         ${data.clientLat}, ${data.clientLng},
         ${data.kind === "accessory" && !data.problem ? productName ?? "" : data.problem},
@@ -703,7 +709,7 @@ async function loadOrder(orderId: number, userId: string, withImage: boolean) {
   await purgeExpiredClientPins(sql);
   const rows = await sql<OrderSql>`
     select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage,
-      o.kind, o.product_name, o.price_egp, o.problem_description, o.service_type,
+      o.kind, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
       o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
       o.device_image, o.device_brand, o.device_model,
       o.client_phone, o.client_address, o.client_area, o.client_lat, o.client_lng,
@@ -730,7 +736,7 @@ export const listMyOrders = createServerFn({ method: "GET" })
     await purgeExpiredClientPins(sql);
     const rows = await sql<OrderSql>`
       select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage,
-        o.kind, o.product_name, o.price_egp, o.problem_description, o.service_type,
+        o.kind, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
         o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
         null::text as device_image, o.device_brand, o.device_model,
         o.client_phone, o.client_address, o.client_area, o.client_lat, o.client_lng,
@@ -758,7 +764,7 @@ export const getTechBoard = createServerFn({ method: "GET" })
     await purgeExpiredClientPins(sql);
     const orders = await sql<OrderSql>`
       select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage,
-        o.kind, o.product_name, o.price_egp, o.problem_description, o.service_type,
+        o.kind, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
         o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
         o.device_image, o.device_brand, o.device_model,
         o.client_phone, o.client_address, o.client_area, o.client_lat, o.client_lng,

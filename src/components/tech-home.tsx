@@ -7,11 +7,11 @@ import { Alert, Button, Discount, Field, TextInput } from "@/components/ui";
 import { fileToJpeg } from "@/lib/image";
 import {
   DISCOUNTS,
-  STATUS_LABEL,
   actionLabel,
   errMsg,
   formatMoney,
   formatWhen,
+  statusLabel,
   techMoves,
   type OrderView,
   type Product,
@@ -238,7 +238,7 @@ function OrderList({
   onPrice: (id: number, price: number) => Promise<void>;
 }) {
   if (orders == null) return <div className="h-28 animate-pulse rounded-xl bg-line" />;
-  if (!orders.length) return <p className="text-sm text-muted">لسه مفيش طلبات. لما عميل يطلب، هتظهر هنا بصورة الجهاز ووصف العطل.</p>;
+  if (!orders.length) return <p className="text-sm text-muted">لسه مفيش طلبات. لما عميل يطلب صيانة أو إكسسوار، هيظهر هنا.</p>;
   return (
     <ul className="space-y-3">
       {orders.map((order) => {
@@ -257,14 +257,15 @@ function OrderList({
                 <p className="font-semibold">{order.kind === "accessory" ? order.productName : "صيانة"}</p>
                 <p className="text-sm text-muted">
                   {order.clientName}
-                  {order.deviceBrand ? ` · ${order.deviceBrand} ${order.deviceModel}` : ""}
+                  {order.kind === "repair" && order.deviceBrand ? ` · ${order.deviceBrand} ${order.deviceModel}` : ""}
+                  {order.kind === "accessory" && order.quantity > 1 ? ` · الكمية ${order.quantity}` : ""}
                   {order.clientArea ? ` · ${order.clientArea}` : ""}
                   {` · ${order.serviceType === "delivery" ? "دليفري" : "حضور للمحل"}`}
                 </p>
-                <p className="mt-1 text-sm">{order.problem}</p>
+                {order.kind === "repair" ? <p className="mt-1 text-sm">{order.problem}</p> : null}
               </div>
             </div>
-            <p className="text-sm font-medium">{STATUS_LABEL[order.status] ?? order.status}</p>
+            <p className="text-sm font-medium">{statusLabel(order.status, order.kind)}</p>
             <p className="text-xs text-subtle">{formatWhen(order.createdAt)}</p>
             {order.kind === "repair" && (order.status === "accepted" || order.status === "courier_pickup") ? (
               <PriceForm busy={busy} onSubmit={(price) => void onPrice(order.id, price)} />
@@ -286,7 +287,7 @@ function OrderList({
                   disabled={busy}
                   onClick={() => void onAct(order.id, next)}
                 >
-                  {actionLabel(order.serviceType, next)}
+                  {actionLabel(order.serviceType, next, order.kind)}
                 </Button>
               ))}
               <Link

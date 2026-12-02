@@ -99,6 +99,7 @@ export type OrderView = {
   kind: OrderKind;
   productName: string | null;
   price: number | null;
+  quantity: number;
   problem: string;
   serviceType: ServiceType;
   deliveryClient: number;
@@ -128,9 +129,28 @@ const FLOW: Record<ServiceType, string[]> = {
 };
 
 /**
+ * مسار أوامر الإكسسوارات: مفيش "استلام جهاز" ولا "إصلاح" — المحل يأكد الطلب
+ * ويجهّز المنتج، والدليفري يوصّله (أو العميل يستلمه من المحل).
+ * خطواته أقصر من مسار الصيانة: من غير repairing ومن غير خطوة السعر.
+ * أوامر إكسسوار قديمة واقفة على حالة "repairing" بتتعرض كـ courier_return
+ * (راجع displayStatus) عشان التتبع ما يتكسرش.
+ */
+const ACCESSORY_FLOW: Record<ServiceType, string[]> = {
+  delivery: ["pending", "courier_pickup", "courier_return", "completed"],
+  walk_in: ["pending", "accepted", "ready", "completed"],
+};
+
+/** حالة قديمة من قبل فصل المسارين: إكسسوار واقف على "repairing" معناه المنتج في الطريق. */
+export function displayStatus(status: string, kind: OrderKind): string {
+  if (kind === "accessory" && status === "repairing") return "courier_return";
+  return status;
+}
+
+/**
  * مسار أوامر الصيانة بس — فيه خطوة زيادة "price_set": المحل يحدد سعر
  * الإصلاح بعد الفحص، والعميل يوافق عليه قبل ما يبدأ الإصلاح.
- * أوامر الإكسسوارات سعرها ثابت من الأول فبتمشي على FLOW العادي.
+ * أوامر الإكسسوارات سعرها ثابت من الأول فبتمشي على ACCESSORY_FLOW
+ * (من غير خطوة السعر ومن غير خطوات الإصلاح).
  * `kind` إجباري عشان مفيش مسار يتطبق غلط بالصدفة.
  */
 const REPAIR_FLOW: Record<ServiceType, string[]> = {
@@ -139,18 +159,20 @@ const REPAIR_FLOW: Record<ServiceType, string[]> = {
 };
 
 export function flowOf(service: ServiceType, kind: OrderKind): string[] {
-  return kind === "repair" ? REPAIR_FLOW[service] : FLOW[service];
+  return kind === "repair" ? REPAIR_FLOW[service] : ACCESSORY_FLOW[service];
 }
 
 export function techMoves(service: ServiceType, status: string, kind: OrderKind): string[] {
-  if (status === "pending") {
+  // حالة قديمة من قبل فصل المسارين بتتطبيع الأول (راجع displayStatus).
+  const current = displayStatus(status, kind);
+  if (current === "pending") {
     return service === "delivery" ? ["courier_pickup", "rejected"] : ["accepted", "rejected"];
   }
   // خطوة تحديد السعر مش بتتقدم من زرار "التالي" — المحل بيحدد السعر من
   // نموذج مخصوص (setRepairPrice)، والعميل هو اللي يقرر (decidePrice).
-  if (status === "price_set") return [];
+  if (current === "price_set") return [];
   const flow = flowOf(service, kind);
-  const i = flow.indexOf(status);
+  const i = flow.indexOf(current);
   if (i < 0 || i >= flow.length - 1) return [];
   const next = flow[i + 1]!;
   if (next === "price_set") return [];
@@ -170,9 +192,35 @@ export const STATUS_LABEL: Record<string, string> = {
   completed: "تم التسليم",
 };
 
-export function actionLabel(service: ServiceType, next: string): string {
+/** نفس الخطوات بس بصياغة شراء: مفيش "جهاز" ولا "إصلاح" في أوامر الإكسسوارات. */
+export const ACCESSORY_STATUS_LABEL: Record<string, string> = {
+  pending: "تم إرسال الطلب",
+  accepted: "تم تأكيد الطلب",
+  courier_pickup: "تم تأكيد الطلب وجاري التجهيز",
+  courier_return: "الدليفري في الطريق إليك",
+  ready: "المنتج جاهز للاستلام من المحل",
+  completed: "تم التسليم",
+  rejected: "الطلب اترفض",
+  cancelled: "الطلب اتلغى",
+};
+
+/** لابل الحالة حسب نوع الطلب (صيانة أو إكسسوار). */
+export function statusLabel(status: string, kind: OrderKind): string {
+  const shown = displayStatus(status, kind);
+  const map = kind === "accessory" ? ACCESSORY_STATUS_LABEL : STATUS_LABEL;
+  return map[shown] ?? STATUS_LABEL[shown] ?? status;
+}
+
+export function actionLabel(service: ServiceType, next: string, kind: OrderKind = "repair"): string {
   if (next === "cancelled") return "إلغاء الطلب";
   if (next === "rejected") return "رفض الطلب";
+  if (kind === "accessory") {
+    if (next === "accepted" || next === "courier_pickup") return "تأكيد الطلب";
+    if (next === "courier_return") return "الدليفري استلم المنتج";
+    if (next === "ready") return "المنتج جاهز للاستلام";
+    if (next === "completed") return "تم التسليم";
+    return next;
+  }
   if (next === "accepted") return "قبول الطلب";
   if (next === "courier_pickup") return "الدليفري خرج يستلم";
   if (next === "repairing") return service === "walk_in" ? "بدأ الإصلاح" : "الجهاز وصل وبدأ الإصلاح";

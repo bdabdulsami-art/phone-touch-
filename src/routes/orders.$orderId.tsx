@@ -7,12 +7,13 @@ import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
 import { Alert, Button, Field, PhoneActions, ShopPhoto, Stars, TextArea, TextInput } from "@/components/ui";
 import { DirectionsLink, PinMap } from "@/components/pin-map";
 import {
-  STATUS_LABEL,
   actionLabel,
+  displayStatus,
   errMsg,
   flowOf,
   formatMoney,
   formatWhen,
+  statusLabel,
   techMoves,
   type OrderView,
 } from "@/lib/domain";
@@ -59,7 +60,11 @@ function ShopFacts({ order }: { order: OrderView }) {
           : "استلام من المحل"}
         {priceLine(order)}
       </p>
-      {order.kind === "repair" ? <p className="text-sm">العطل: {order.problem}</p> : <p className="text-sm">{order.problem}</p>}
+      {order.kind === "repair" ? (
+        <p className="text-sm">العطل: {order.problem}</p>
+      ) : (
+        <p className="text-sm">الكمية: {order.quantity}</p>
+      )}
     </section>
   );
 }
@@ -70,8 +75,17 @@ function ClientFacts({ order }: { order: OrderView }) {
       <h2 className="font-semibold">بيانات العميل</h2>
       <p className="text-sm">الاسم: {order.clientName}</p>
       <p className="text-sm">المنطقة: {order.clientArea || "—"}</p>
-      <p className="text-sm">الجهاز: {deviceLabel(order)}</p>
-      <p className="text-sm">وصف العطل: {order.problem || "—"}</p>
+      {order.kind === "accessory" ? (
+        <>
+          <p className="text-sm">المنتج: {order.productName ?? "—"}</p>
+          <p className="text-sm">الكمية: {order.quantity}</p>
+        </>
+      ) : (
+        <>
+          <p className="text-sm">الجهاز: {deviceLabel(order)}</p>
+          <p className="text-sm">وصف العطل: {order.problem || "—"}</p>
+        </>
+      )}
       {order.clientPhone ? (
         <>
           <p className="text-sm">العنوان: {order.clientAddress || "—"}</p>
@@ -199,7 +213,9 @@ function TrackBody() {
 
   const stopped = order.status === "rejected" || order.status === "cancelled";
   const steps = flowOf(order.serviceType, order.kind);
-  const current = steps.indexOf(order.status);
+  // حالة قديمة من قبل فصل المسارين بتتطبيع الأول (راجع displayStatus).
+  const shownStatus = displayStatus(order.status, order.kind);
+  const current = steps.indexOf(shownStatus);
   const moves = techMoves(order.serviceType, order.status, order.kind);
   const shopOpen = !order.ownedShop || profile.shop?.merchantStatus === "active";
   const canDrive = (order.ownedShop && shopOpen) || (order.isDemo && !order.ownedShop);
@@ -224,13 +240,13 @@ function TrackBody() {
 
       {stopped ? (
         <p className="rounded-xl border border-line bg-danger-soft p-4 text-sm font-medium text-danger">
-          {STATUS_LABEL[order.status]}
+          {statusLabel(order.status, order.kind)}
         </p>
       ) : (
         <ol className="space-y-0">
           {steps.map((step, index) => {
             const done = current > index || order.status === "completed";
-            const now = step === order.status;
+            const now = step === shownStatus;
             return (
               <li key={step} className="flex gap-3">
                 <div className="flex flex-col items-center">
@@ -241,7 +257,7 @@ function TrackBody() {
                   </span>
                   {index < steps.length - 1 ? <span className={`w-px flex-1 ${done ? "bg-pine" : "bg-line"}`} /> : null}
                 </div>
-                <p className={`pb-5 text-sm ${now ? "font-semibold" : "text-muted"}`}>{STATUS_LABEL[step]}</p>
+                <p className={`pb-5 text-sm ${now ? "font-semibold" : "text-muted"}`}>{statusLabel(step, order.kind)}</p>
               </li>
             );
           })}
@@ -305,7 +321,7 @@ function TrackBody() {
         {canDrive && (order.ownedShop || order.isDemo)
           ? moves.map((next) => (
               <Button key={next} variant={next === "rejected" ? "danger" : "primary"} disabled={busy} onClick={() => void act(next)}>
-                {actionLabel(order.serviceType, next)}
+                {actionLabel(order.serviceType, next, order.kind)}
               </Button>
             ))
           : null}
@@ -343,7 +359,11 @@ function TrackBody() {
               </button>
             ))}
           </div>
-          <TextArea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="إيه اللي حصل بعد الإصلاح؟" />
+          <TextArea
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={order.kind === "accessory" ? "إيه رأيك في المنتج والتوصيل؟" : "إيه اللي حصل بعد الإصلاح؟"}
+          />
           <Button type="submit" disabled={busy}>
             إرسال التقييم
           </Button>

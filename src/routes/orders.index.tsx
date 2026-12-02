@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { listMyOrders } from "@/lib/api";
 import { Gate, Shell, usePhone } from "@/components/phone";
-import { errMsg, formatWhen, STATUS_LABEL, type OrderView } from "@/lib/domain";
+import { errMsg, formatWhen, statusLabel, type OrderView } from "@/lib/domain";
 
 export const Route = createFileRoute("/orders/")({ component: OrdersPage });
 
@@ -61,7 +61,7 @@ function OrdersBody() {
               <span className="mt-1 block text-sm text-muted">
                 {order.kind === "repair" ? order.problem : order.shopName}
               </span>
-              <span className="mt-2 block text-sm font-medium">{STATUS_LABEL[order.status] ?? order.status}</span>
+              <span className="mt-2 block text-sm font-medium">{statusLabel(order.status, order.kind)}</span>
             </Link>
           </li>
         ))}
