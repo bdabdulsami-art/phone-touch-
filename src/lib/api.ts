@@ -11,6 +11,7 @@ import {
   merchantBlocksSession,
   merchantStatusOf,
   num,
+  parseImageList,
   safeShopImage,
   techMoves,
   type MerchantStatus,
@@ -192,6 +193,14 @@ function imageOf(v: unknown, required: boolean) {
   return v;
 }
 
+/** قائمة صور جهاز: كل عنصر يتفحص زي الصورة الواحدة (data URL ‏≤ ‏480KB). */
+function imagesOf(v: unknown): string[] {
+  if (v == null) return [];
+  if (!Array.isArray(v)) throw new Error("صور الجهاز غير مقبولة");
+  if (v.length > 5) throw new Error("أقصى عدد لصور الجهاز ٥");
+  return v.map((item) => imageOf(item, false)).filter((item): item is string => item != null);
+}
+
 export type ShopSql = {
   id: number;
   shop_name: string;
@@ -268,6 +277,8 @@ type OrderSql = {
   status: string;
   created_at: string;
   device_image: string | null;
+  device_images: string | null;
+  repair_images: string | null;
   device_brand: string | null;
   device_model: string | null;
   client_name: string | null;
@@ -295,6 +306,13 @@ function mapOrder(row: OrderSql, userId: string, withImage: boolean): OrderView 
   const showShop = !ownedShop && shopPublic;
   const clientPhone = (row.client_phone || row.profile_phone || "").trim();
   const clientAddress = (row.client_address || row.profile_address || "").trim();
+  const deviceImages = withImage ? parseImageList(row.device_images, isSafeImage) : [];
+  if (withImage && !deviceImages.length && row.device_image && isSafeImage(row.device_image)) {
+    deviceImages.push(row.device_image);
+  }
+  const repairImages = parseImageList(row.repair_images, (u) => safeShopImage(u) != null);
+  // صور ما بعد الإصلاح بتظهر للعميل والمحل (هي إثبات الإصلاح للعميل)،
+  // بعكس صور الجهاز الأصلية اللي بتتقيّد بـ withImage زي قبل كده.
   return {
     id: num(row.id),
     shopId: num(row.shop_id),
@@ -313,6 +331,8 @@ function mapOrder(row: OrderSql, userId: string, withImage: boolean): OrderView 
     status: row.status,
     createdAt: row.created_at,
     deviceImage: withImage ? row.device_image : null,
+    deviceImages,
+    repairImages,
     deviceBrand: (row.device_brand ?? "").trim(),
     deviceModel: (row.device_model ?? "").trim(),
     clientName: row.client_name ?? "عميل",
@@ -626,14 +646,22 @@ export const createOrder = createServerFn({ method: "POST" })
     if (kind === "accessory" && (!Number.isInteger(quantity) || quantity < 1 || quantity > 99)) {
       throw new Error("اختار كمية من ١ لـ ٩٩");
     }
-    const deviceImage = imageOf(body.deviceImage, kind === "repair");
+    const deviceImages = imagesOf(body.deviceImages);
+    if (deviceImages.length === 0) {
+      const single = imageOf(body.deviceImage, false);
+      if (single) deviceImages.push(single);
+    }
+    if (kind === "repair" && deviceImages.length < 2) {
+      throw new Error("صوّر وش الجهاز وضهره على الأقل — صورتين");
+    }
+    const deviceImage = deviceImages[0] ?? null;
     const share = body.shareLocation === true;
     const clientLat = share ? coordOf(body.clientLat, "lat") : null;
     const clientLng = share ? coordOf(body.clientLng, "lng") : null;
     if (kind === "repair" && problem.length < 8) throw new Error("اوصف العطل في جملة واضحة");
     if (kind === "repair" && brand.length < 2) throw new Error("اكتب ماركة الجهاز");
     if (kind === "repair" && model.length < 1) throw new Error("اكتب موديل الجهاز");
-    return { shopId, kind, serviceType, problem, productId, quantity: kind === "accessory" ? quantity : 1, deviceImage, brand, model, clientLat, clientLng };
+    return { shopId, kind, serviceType, problem, productId, quantity: kind === "accessory" ? quantity : 1, deviceImage, deviceImages, brand, model, clientLat, clientLng };
   })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
@@ -689,12 +717,12 @@ export const createOrder = createServerFn({ method: "POST" })
     const delivery = data.serviceType === "delivery";
     const rows = await sql<{ id: number }>`
       insert into orders (
-        client_id, shop_id, kind, product_id, product_name, price_egp, quantity, device_image,
+        client_id, shop_id, kind, product_id, product_name, price_egp, quantity, device_image, device_images,
         device_brand, device_model, client_phone, client_address, client_area, client_lat, client_lng,
         problem_description, service_type, delivery_cost_client, delivery_cost_tech, status
       ) values (
         ${context.userId}, ${data.shopId}, ${data.kind}, ${productId}, ${productName}, ${price}, ${data.quantity},
-        ${data.deviceImage}, ${data.brand}, ${data.model}, ${person.phone}, ${person.address}, ${person.area},
+        ${data.deviceImage}, ${JSON.stringify(data.deviceImages)}, ${data.brand}, ${data.model}, ${person.phone}, ${person.address}, ${person.area},
         ${data.clientLat}, ${data.clientLng},
         ${data.kind === "accessory" && !data.problem ? productName ?? "" : data.problem},
         ${data.serviceType}, ${delivery ? DELIVERY_FEE : 0}, ${delivery ? DELIVERY_FEE : 0}, 'pending'
@@ -711,7 +739,7 @@ async function loadOrder(orderId: number, userId: string, withImage: boolean) {
     select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage,
       o.kind, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
       o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
-      o.device_image, o.device_brand, o.device_model,
+      o.device_image, o.device_images, o.repair_images, o.device_brand, o.device_model,
       o.client_phone, o.client_address, o.client_area, o.client_lat, o.client_lng,
       p.name as client_name, p.phone as profile_phone, p.address as profile_address, p.area as profile_area,
       s.address as shop_address, s.phone as shop_phone, s.image_url as shop_image_url, s.merchant_status,
@@ -738,7 +766,7 @@ export const listMyOrders = createServerFn({ method: "GET" })
       select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage,
         o.kind, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
         o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
-        null::text as device_image, o.device_brand, o.device_model,
+        null::text as device_image, null::text as device_images, null::text as repair_images, o.device_brand, o.device_model,
         o.client_phone, o.client_address, o.client_area, o.client_lat, o.client_lng,
         p.name as client_name, p.phone as profile_phone, p.address as profile_address, p.area as profile_area,
         s.address as shop_address, s.phone as shop_phone, s.image_url as shop_image_url, s.merchant_status,
@@ -766,7 +794,7 @@ export const getTechBoard = createServerFn({ method: "GET" })
       select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage,
         o.kind, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
         o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
-        o.device_image, o.device_brand, o.device_model,
+        o.device_image, o.device_images, o.repair_images, o.device_brand, o.device_model,
         o.client_phone, o.client_address, o.client_area, o.client_lat, o.client_lng,
         p.name as client_name, p.phone as profile_phone, p.address as profile_address, p.area as profile_area,
         s.address as shop_address, s.phone as shop_phone, s.image_url as shop_image_url, s.merchant_status,
@@ -816,7 +844,11 @@ export const advanceOrder = createServerFn({ method: "POST" })
     const orderId = num(body.orderId);
     const next = text(body.next, 40);
     if (!Number.isInteger(orderId) || orderId < 1 || !next) throw new Error("طلب غير صالح");
-    return { orderId, next };
+    const repairImages = Array.isArray(body.repairImages)
+      ? body.repairImages.filter((item): item is string => typeof item === "string")
+      : [];
+    if (repairImages.length > 5) throw new Error("أقصى عدد لصور الإصلاح ٥");
+    return { orderId, next, repairImages };
   })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
@@ -847,9 +879,23 @@ export const advanceOrder = createServerFn({ method: "POST" })
       if (!isOwner && !(isClient && order.is_demo)) throw new Error("استنى المحل يحدّث الحالة");
       if (isOwner) assertShopOpen(await ownerGate(sql, context.userId));
     }
+    // إنهاء الصيانة (من "repairing" للخطوة اللي بعدها) لازم يكون معاه على الأقل
+    // صورة واحدة للجهاز بعد الإصلاح — إثبات للعميل قبل التوصيل. البوابة دي للمحل
+    // بس؛ طلبات الديمو اللي العميل بيحرّكها بنفسه مش مشمولة.
+    const needsRepairPhotos =
+      order.kind === "repair" &&
+      order.status === "repairing" &&
+      (data.next === "courier_return" || data.next === "ready");
+    let repairImagesJson: string | null = null;
+    if (needsRepairPhotos && isOwner) {
+      const urls = data.repairImages.filter((u) => safeShopImage(u) != null);
+      if (!urls.length) throw new Error("صوّر الجهاز بعد الإصلاح على الأقل صورة واحدة قبل إنهاء الصيانة");
+      repairImagesJson = JSON.stringify(urls);
+    }
     const updated = await sql`
       update orders
       set status = ${data.next},
+          repair_images = coalesce(${repairImagesJson}::text, repair_images),
           closed_at = case
             when ${data.next} = 'completed' or ${data.next} = 'cancelled' or ${data.next} = 'rejected'
               then coalesce(closed_at, now())
@@ -1004,6 +1050,37 @@ export const uploadShopImage = createServerFn({ method: "POST" })
       returning id
     `;
     if (!rows.length) throw new Error("المحل مش عندك");
+    return { imageUrl: saved };
+  });
+
+/** رفع صورة للجهاز بعد الإصلاح (المحل بس، والطلب لسه في مرحلة الإصلاح). */
+export const uploadRepairImage = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const body = asRecord(input);
+    const orderId = num(body.orderId);
+    if (!Number.isInteger(orderId) || orderId < 1) throw new Error("طلب غير صالح");
+    return { orderId, data: shopImagePayload(body.data) };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    const rows = await sql<{ owner_user_id: string | null; kind: OrderKind; status: string }>`
+      select s.owner_user_id, o.kind, o.status
+      from orders o join shops s on s.id = o.shop_id
+      where o.id = ${data.orderId}
+    `;
+    const order = rows[0];
+    if (!order || order.owner_user_id !== context.userId) throw new Error("غير مسموح");
+    if (order.kind !== "repair") throw new Error("صور ما بعد الإصلاح للصيانة فقط");
+    if (order.status !== "repairing") throw new Error("ارفع صور الإصلاح والجهاز لسه في مرحلة الإصلاح");
+    const bytes = Buffer.from(data.data, "base64");
+    if (bytes.length < 32 || bytes.length > SHOP_IMAGE_MAX) throw new Error("الصورة لازم تكون أصغر من ٥ ميجا");
+    const mime = sniffImage(bytes);
+    if (!mime) throw new Error("الصور المسموحة JPG أو PNG أو WebP فقط");
+    const { storeRepairImage } = await import("@/lib/blob.server");
+    const url = await storeRepairImage(bytes, mime, data.orderId);
+    const saved = safeShopImage(url);
+    if (!saved) throw new Error("تعذر حفظ الصورة");
     return { imageUrl: saved };
   });
 

@@ -107,6 +107,8 @@ export type OrderView = {
   status: string;
   createdAt: string;
   deviceImage: string | null;
+  deviceImages: string[];
+  repairImages: string[];
   deviceBrand: string;
   deviceModel: string;
   clientName: string;
@@ -313,6 +315,18 @@ export function isSafeImage(src: string) {
     src.startsWith("data:image/png") ||
     src.startsWith("data:image/webp")
   );
+}
+
+/** فكّ JSON لمصفوفة صور مخزنة في عمود نصي؛ أي قيمة مش صالحة ترجع []. */
+export function parseImageList(value: unknown, ok: (url: string) => boolean): string[] {
+  if (typeof value !== "string" || !value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === "string" && ok(item));
+  } catch {
+    return [];
+  }
 }
 
 export function errMsg(e: unknown) {

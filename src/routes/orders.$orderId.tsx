@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Check, ChevronRight } from "lucide-react";
 import { addReview, advanceOrder, getOrder } from "@/lib/api";
+import { RepairPhotosPicker } from "@/components/repair-photos";
 import { decidePrice, setRepairPrice } from "@/lib/api-pricing";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
 import { Alert, Button, Field, PhoneActions, ShopPhoto, Stars, TextArea, TextInput } from "@/components/ui";
@@ -134,6 +135,7 @@ function TrackBody() {
   const [stars, setStars] = useState(5);
   const [comment, setComment] = useState("");
   const [priceInput, setPriceInput] = useState("");
+  const [repairUrls, setRepairUrls] = useState<string[]>([]);
 
   async function load() {
     const next = await getOrder({ data: Number(orderId) });
@@ -156,12 +158,12 @@ function TrackBody() {
     };
   }, [orderId]);
 
-  async function act(next: string) {
+  async function act(next: string, repairImages?: string[]) {
     if (!order) return;
     setBusy(true);
     setError("");
     try {
-      await advanceOrder({ data: { orderId: order.id, next } });
+      await advanceOrder({ data: { orderId: order.id, next, repairImages } });
       await load();
     } catch (e) {
       if (await leaveIfBlocked(e)) return;
@@ -217,6 +219,11 @@ function TrackBody() {
   const shownStatus = displayStatus(order.status, order.kind);
   const current = steps.indexOf(shownStatus);
   const moves = techMoves(order.serviceType, order.status, order.kind);
+  // إنهاء الصيانة من صفحة التتبع لازم يكون معاه صور الجهاز بعد الإصلاح (المحل بس).
+  const repairDoneNext =
+    order.kind === "repair" && order.ownedShop && order.status === "repairing"
+      ? moves.find((m) => m === "courier_return" || m === "ready")
+      : undefined;
   const shopOpen = !order.ownedShop || profile.shop?.merchantStatus === "active";
   const canDrive = (order.ownedShop && shopOpen) || (order.isDemo && !order.ownedShop);
   const isClient = !order.ownedShop || profile.shop?.id !== order.shopId;
@@ -233,8 +240,35 @@ function TrackBody() {
           {order.shopName} · {order.area} · {formatWhen(order.createdAt)}
         </p>
       </div>
-      {order.deviceImage ? (
-        <img src={order.deviceImage} alt="الجهاز" className="h-52 w-full rounded-xl object-cover" />
+      {order.kind === "repair" && order.deviceImages.length ? (
+        <section className="space-y-2">
+          <h2 className="font-semibold">صور الجهاز</h2>
+          <div className="grid grid-cols-2 gap-2">
+            {order.deviceImages.map((src, i) => (
+              <figure key={`${src}-${i}`} className="space-y-1">
+                <img
+                  src={src}
+                  alt={i === 0 ? "وش الجهاز" : i === 1 ? "ضهر الجهاز" : "صورة الجهاز"}
+                  className="h-44 w-full rounded-xl object-cover"
+                />
+                <figcaption className="text-xs text-muted">
+                  {i === 0 ? "وش الجهاز" : i === 1 ? "ضهر الجهاز" : `صورة ${i + 1}`}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {order.repairImages.length ? (
+        <section className="space-y-2">
+          <h2 className="font-semibold">صور الجهاز بعد الإصلاح</h2>
+          <div className="grid grid-cols-2 gap-2">
+            {order.repairImages.map((src, i) => (
+              <img key={`${src}-${i}`} src={src} alt="الجهاز بعد الإصلاح" className="h-44 w-full rounded-xl object-cover" />
+            ))}
+          </div>
+          <p className="text-xs text-muted">صور التقطها المحل بعد الإصلاح، قبل التوصيل.</p>
+        </section>
       ) : null}
       {order.ownedShop ? <ClientFacts order={order} /> : <ShopFacts order={order} />}
 
@@ -317,13 +351,27 @@ function TrackBody() {
         <p className="text-sm text-muted">الطلب على محل تجريبي. حرّك الخطوة عشان تشوف مسار التتبع.</p>
       ) : null}
 
+      {repairDoneNext && canDrive ? (
+        <section className="space-y-3 rounded-xl border border-line bg-bg-elev p-4">
+          <h2 className="font-semibold">إنهاء الإصلاح</h2>
+          <RepairPhotosPicker orderId={order.id} urls={repairUrls} onChange={setRepairUrls} disabled={busy} />
+          <Button disabled={busy || !repairUrls.length} onClick={() => void act(repairDoneNext, repairUrls)}>
+            {actionLabel(order.serviceType, repairDoneNext, order.kind)}
+          </Button>
+          {!repairUrls.length ? (
+            <p className="text-sm text-muted">لازم صورة واحدة على الأقل للجهاز بعد الإصلاح قبل إنهاء الصيانة.</p>
+          ) : null}
+        </section>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         {canDrive && (order.ownedShop || order.isDemo)
-          ? moves.map((next) => (
-              <Button key={next} variant={next === "rejected" ? "danger" : "primary"} disabled={busy} onClick={() => void act(next)}>
-                {actionLabel(order.serviceType, next, order.kind)}
-              </Button>
-            ))
+          ? moves
+              .filter((next) => next !== repairDoneNext)
+              .map((next) => (
+                <Button key={next} variant={next === "rejected" ? "danger" : "primary"} disabled={busy} onClick={() => void act(next)}>
+                  {actionLabel(order.serviceType, next, order.kind)}
+                </Button>
+              ))
           : null}
         {isClient && order.status === "pending" ? (
           <Button variant="danger" disabled={busy} onClick={() => void act("cancelled")}>

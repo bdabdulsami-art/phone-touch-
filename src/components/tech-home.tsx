@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { RepairPhotosPicker } from "@/components/repair-photos";
 import { Link } from "@tanstack/react-router";
 import { addProduct, advanceOrder, deleteProduct, getTechBoard, setDiscount } from "@/lib/api";
 import { setRepairPrice } from "@/lib/api-pricing";
@@ -147,11 +148,11 @@ export function TechHome() {
         <OrderList
           orders={orders}
           busy={busy}
-          onAct={async (orderId, next) => {
+          onAct={async (orderId, next, repairImages) => {
             setBusy(true);
             setError("");
             try {
-              await advanceOrder({ data: { orderId, next } });
+              await advanceOrder({ data: { orderId, next, repairImages } });
               await load();
             } catch (e) {
               if (await leaveIfBlocked(e)) return;
@@ -234,7 +235,7 @@ function OrderList({
 }: {
   orders: OrderView[] | null;
   busy: boolean;
-  onAct: (id: number, next: string) => Promise<void>;
+  onAct: (id: number, next: string, repairImages?: string[]) => Promise<void>;
   onPrice: (id: number, price: number) => Promise<void>;
 }) {
   if (orders == null) return <div className="h-28 animate-pulse rounded-xl bg-line" />;
@@ -279,17 +280,22 @@ function OrderList({
                 — في انتظار موافقة العميل.
               </p>
             ) : null}
+            {order.kind === "repair" && order.status === "repairing" ? (
+              <RepairDoneBox order={order} onAct={onAct} disabled={busy} />
+            ) : null}
             <div className="flex flex-wrap gap-2">
-              {moves.map((next) => (
-                <Button
-                  key={next}
-                  variant={next === "rejected" ? "danger" : "primary"}
-                  disabled={busy}
-                  onClick={() => void onAct(order.id, next)}
-                >
-                  {actionLabel(order.serviceType, next, order.kind)}
-                </Button>
-              ))}
+              {moves
+                .filter((next) => !(order.status === "repairing" && (next === "courier_return" || next === "ready")))
+                .map((next) => (
+                  <Button
+                    key={next}
+                    variant={next === "rejected" ? "danger" : "primary"}
+                    disabled={busy}
+                    onClick={() => void onAct(order.id, next)}
+                  >
+                    {actionLabel(order.serviceType, next, order.kind)}
+                  </Button>
+                ))}
               <Link
                 to="/orders/$orderId"
                 params={{ orderId: String(order.id) }}
@@ -336,6 +342,32 @@ function PriceForm({ busy, onSubmit }: { busy: boolean; onSubmit: (price: number
         ابعت السعر للعميل
       </Button>
     </form>
+  );
+}
+
+function RepairDoneBox({
+  order,
+  onAct,
+  disabled,
+}: {
+  order: OrderView;
+  onAct: (orderId: number, next: string, repairImages?: string[]) => Promise<void>;
+  disabled: boolean;
+}) {
+  const next = techMoves(order.serviceType, order.status, order.kind).find((m) => m === "courier_return" || m === "ready");
+  const [urls, setUrls] = useState<string[]>([]);
+  if (!next) return null;
+  return (
+    <div className="space-y-2 rounded-xl border border-line bg-bg-elev p-3">
+      <p className="text-sm font-semibold">إنهاء الإصلاح</p>
+      <RepairPhotosPicker orderId={order.id} urls={urls} onChange={setUrls} disabled={disabled} />
+      <Button disabled={disabled || !urls.length} onClick={() => void onAct(order.id, next, urls)}>
+        {actionLabel(order.serviceType, next, order.kind)}
+      </Button>
+      {!urls.length ? (
+        <p className="text-xs text-muted">لازم صورة واحدة على الأقل للجهاز بعد الإصلاح قبل إنهاء الصيانة.</p>
+      ) : null}
+    </div>
   );
 }
 

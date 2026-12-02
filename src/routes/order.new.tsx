@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Camera, ChevronRight, ShieldAlert, Store, Truck } from "lucide-react";
+import { Camera, ChevronRight, MapPin, ShieldAlert, Store, Truck } from "lucide-react";
 import { createOrder, getShop } from "@/lib/api";
 import { Gate, Shell } from "@/components/phone";
 import { Alert, Button, TextArea, TextInput } from "@/components/ui";
@@ -42,7 +42,8 @@ function OrderBody() {
   const [model, setModel] = useState("");
   const [service, setService] = useState<ServiceType>("delivery");
   const [qty, setQty] = useState(1);
-  const [image, setImage] = useState("");
+  const [images, setImages] = useState<string[]>([]);
+  const [mapShown, setMapShown] = useState(true);
   const [share, setShare] = useState(false);
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
   const [geoNote, setGeoNote] = useState("");
@@ -68,9 +69,26 @@ function OrderBody() {
 
   const accessory = Boolean(product);
 
+  async function pickDevicePhoto(file: File, slot: number) {
+    try {
+      const url = await fileToJpeg(file);
+      setImages((prev) => {
+        const next = [...prev];
+        next[slot] = url;
+        return next;
+      });
+    } catch (err) {
+      setError(errMsg(err));
+    }
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!shop) return;
+    if (!accessory && images.length < 2) {
+      setError("صوّر وش الجهاز وضهره على الأقل — صورتين");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -84,7 +102,8 @@ function OrderBody() {
           brand: accessory ? "" : brand,
           model: accessory ? "" : model,
           serviceType: service,
-          deviceImage: image || undefined,
+          deviceImage: images[0] || undefined,
+          deviceImages: images,
           shareLocation: share,
           clientLat: share ? pos?.lat : undefined,
           clientLng: share ? pos?.lng : undefined,
@@ -149,23 +168,60 @@ function OrderBody() {
 
       {accessory ? null : (
         <>
-          <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-bg-elev text-sm font-medium">
-            <Camera className="size-4" strokeWidth={1.75} />
-            {image ? "تغيير صورة الجهاز" : "صوّر الجهاز أو اختار صورة"}
-            <input
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                void fileToJpeg(file)
-                  .then(setImage)
-                  .catch((err) => setError(errMsg(err)));
-              }}
-            />
-          </label>
-          {image ? <img src={image} alt="صورة الجهاز" className="h-44 w-full rounded-xl object-cover" /> : null}
+          <div className="space-y-2">
+            <p className="text-sm font-medium">صور الجهاز (صورتين على الأقل)</p>
+            <div className="grid grid-cols-2 gap-2">
+              <PhotoSlot
+                label="صورة وش الجهاز"
+                src={images[0]}
+                onPick={(file) => void pickDevicePhoto(file, 0)}
+                onRemove={() => setImages((prev) => prev.filter((_, i) => i !== 0))}
+              />
+              <PhotoSlot
+                label="صورة ضهر الجهاز"
+                src={images[1]}
+                onPick={(file) => void pickDevicePhoto(file, 1)}
+                onRemove={() => setImages((prev) => prev.filter((_, i) => i !== 1))}
+              />
+            </div>
+            {images.length > 2 ? (
+              <div className="grid grid-cols-3 gap-2">
+                {images.slice(2).map((src, i) => (
+                  <div key={`extra-${i}`} className="relative">
+                    <img src={src} alt="صورة إضافية للجهاز" className="h-24 w-full rounded-lg object-cover" />
+                    <button
+                      type="button"
+                      aria-label="حذف الصورة"
+                      onClick={() => setImages((prev) => prev.filter((_, j) => j !== i + 2))}
+                      className="absolute left-1 top-1 grid size-6 place-items-center rounded-full bg-bg-elev text-danger"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {images.length >= 2 && images.length < 5 ? (
+              <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-bg-elev text-sm font-medium">
+                <Camera className="size-4" strokeWidth={1.75} />
+                أضف صورة أخرى ({images.length}/٥)
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    e.target.value = "";
+                    void fileToJpeg(file)
+                      .then((url) => setImages((prev) => (prev.length < 5 ? [...prev, url] : prev)))
+                      .catch((err) => setError(errMsg(err)));
+                  }}
+                />
+              </label>
+            ) : null}
+            <p className="text-xs text-muted">صورتين على الأقل: وش الجهاز وضهره. تقدر تضيف لحد ٥ صور.</p>
+          </div>
           <TextInput value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="الماركة، مثال: سامسونج" required />
           <TextInput value={model} onChange={(e) => setModel(e.target.value)} placeholder="الموديل، مثال: A54" required />
           <TextArea
@@ -243,10 +299,22 @@ function OrderBody() {
           شارك موقعي مع المحل. قبل القبول يشوف المنطقة فقط، وبعد القبول يظهر مكانك على الخريطة. المكان يتحذف بعد ٢٤ ساعة من انتهاء الطلب.
         </span>
       </label>
-      {share && pos ? <PinMap lat={pos.lat} lng={pos.lng} draggable onChange={(lat, lng) => setPos({ lat, lng })} /> : null}
+      {share && pos ? (
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => setMapShown((v) => !v)}
+            className="inline-flex items-center gap-1 text-sm font-medium text-pine"
+          >
+            <MapPin className="size-4" strokeWidth={1.75} />
+            {mapShown ? "إخفاء الخريطة" : "إظهار الخريطة"}
+          </button>
+          {mapShown ? <PinMap lat={pos.lat} lng={pos.lng} draggable onChange={(lat, lng) => setPos({ lat, lng })} /> : null}
+        </div>
+      ) : null}
       {geoNote ? <p className="text-sm text-muted">{geoNote}</p> : null}
       <Alert>{error}</Alert>
-      <Button type="submit" className="w-full" disabled={busy || (!accessory && !image) || (share && !pos)}>
+      <Button type="submit" className="w-full" disabled={busy || (!accessory && images.length < 2) || (share && !pos)}>
         {busy ? "بنبعت الطلب..." : "تأكيد الطلب"}
       </Button>
     </form>
@@ -279,5 +347,53 @@ function ServiceCard({
       </span>
       <span className="mt-1 block text-sm text-muted">{body}</span>
     </button>
+  );
+}
+
+function PhotoSlot({
+  label,
+  src,
+  onPick,
+  onRemove,
+}: {
+  label: string;
+  src: string | undefined;
+  onPick: (file: File) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <label className="flex h-28 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-line bg-bg-elev text-center text-xs font-medium">
+        {src ? (
+          <img src={src} alt={label} className="h-full w-full object-cover" />
+        ) : (
+          <>
+            <Camera className="size-5" strokeWidth={1.75} />
+            {label}
+          </>
+        )}
+        <input
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            e.target.value = "";
+            onPick(file);
+          }}
+        />
+      </label>
+      <div className="flex items-center justify-between px-1">
+        <span className="text-xs text-muted">{label}</span>
+        {src ? (
+          <button type="button" onClick={onRemove} className="text-xs text-danger">
+            حذف
+          </button>
+        ) : (
+          <span className="text-xs text-danger">مطلوبة</span>
+        )}
+      </div>
+    </div>
   );
 }
