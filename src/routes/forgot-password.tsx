@@ -8,13 +8,14 @@ import { Button, Field, TextInput } from "@/components/ui";
 /**
  * صفحة "نسيت كلمة السر" — تطلب رابط إعادة تعيين على البريد.
  *
- * ملاحظة مهمة: إرسال البريد يعتمد على خادم بريد مهيّأ في better-auth
- * (sendResetPassword) — وده مش مهيّأ في التطبيق لحد دلوقتي (راجع
- * src/lib/auth/server.ts: تفعيل emailAndPassword من غير sendResetPassword).
- * فالصفحة دي بتبعت الطلب عن طريق authClient.forgetPassword، ولو فشل
- * الإرسال (الحالة المتوقعة حاليًا) بتظهر للمستخدم بديل واضح: التواصل
- * مع فريق لمسة (البريد / واتساب) عشان يساعده في استعادة الحساب، بدل ما
- * يفضل مستني بريد مش هيوصله.
+ * إرسال البريد يتم عن طريق authClient.requestPasswordReset، اللي بيبعت
+ * POST /api/auth/request-password-reset — وده اسم النقطة (endpoint) في
+ * better-auth 1.6.x. الاسم القديم authClient.forgetPassword بيبعت
+ * POST /api/auth/forget-password، ودي نقطة مش موجودة أصلًا في
+ * better-auth 1.6.x فالخادم بيرجع 404 (حصل فعلًا 2026-12-02).
+ * لو فشل الإرسال بتظهر للمستخدم بديل واضح: التواصل مع فريق لمسة
+ * (البريد / واتساب) عشان يساعده في استعادة الحساب، بدل ما يفضل
+ * مستني بريد مش هيوصله.
  */
 export const Route = createFileRoute("/forgot-password")({
   component: ForgotPasswordPage,
@@ -33,7 +34,7 @@ function ForgotPasswordPage() {
     setBusy(true);
     setFailed(false);
     try {
-      const { error } = await authClient.forgetPassword({
+      const { error } = await authClient.requestPasswordReset({
         email: addr,
         redirectTo: "/reset-password",
       });
