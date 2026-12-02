@@ -127,18 +127,34 @@ const FLOW: Record<ServiceType, string[]> = {
   walk_in: ["pending", "accepted", "repairing", "ready", "completed"],
 };
 
-export function flowOf(service: ServiceType): string[] {
-  return FLOW[service];
+/**
+ * مسار أوامر الصيانة بس — فيه خطوة زيادة "price_set": المحل يحدد سعر
+ * الإصلاح بعد الفحص، والعميل يوافق عليه قبل ما يبدأ الإصلاح.
+ * أوامر الإكسسوارات سعرها ثابت من الأول فبتمشي على FLOW العادي.
+ * `kind` إجباري عشان مفيش مسار يتطبق غلط بالصدفة.
+ */
+const REPAIR_FLOW: Record<ServiceType, string[]> = {
+  delivery: ["pending", "courier_pickup", "price_set", "repairing", "courier_return", "completed"],
+  walk_in: ["pending", "accepted", "price_set", "repairing", "ready", "completed"],
+};
+
+export function flowOf(service: ServiceType, kind: OrderKind): string[] {
+  return kind === "repair" ? REPAIR_FLOW[service] : FLOW[service];
 }
 
-export function techMoves(service: ServiceType, status: string): string[] {
+export function techMoves(service: ServiceType, status: string, kind: OrderKind): string[] {
   if (status === "pending") {
     return service === "delivery" ? ["courier_pickup", "rejected"] : ["accepted", "rejected"];
   }
-  const flow = FLOW[service];
+  // خطوة تحديد السعر مش بتتقدم من زرار "التالي" — المحل بيحدد السعر من
+  // نموذج مخصوص (setRepairPrice)، والعميل هو اللي يقرر (decidePrice).
+  if (status === "price_set") return [];
+  const flow = flowOf(service, kind);
   const i = flow.indexOf(status);
   if (i < 0 || i >= flow.length - 1) return [];
-  return [flow[i + 1]!];
+  const next = flow[i + 1]!;
+  if (next === "price_set") return [];
+  return [next];
 }
 
 export const STATUS_LABEL: Record<string, string> = {
@@ -147,6 +163,7 @@ export const STATUS_LABEL: Record<string, string> = {
   cancelled: "الطلب اتلغى",
   courier_pickup: "الدليفري في الطريق لاستلام الجهاز",
   accepted: "المحل قبل الطلب",
+  price_set: "المحل حدد سعر الإصلاح — في انتظار موافقتك",
   repairing: "الجهاز في المحل وجاري الإصلاح",
   courier_return: "تم الإصلاح والدليفري راجع لك",
   ready: "الجهاز جاهز للاستلام من المحل",
@@ -179,6 +196,16 @@ export function areaChoices(current?: string) {
 export function num(v: unknown): number {
   const n = typeof v === "number" ? v : Number(v);
   return Number.isFinite(n) ? n : 0;
+}
+
+/** تطبيع نص عربي للمقارنة: أ/إ/آ ← ا، ة ← ه، ى ← ي، من غير تشكيل أو تطويل. */
+export function normalizeArabic(value: string): string {
+  return value
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/[\u064B-\u0652\u0640]/g, "")
+    .trim();
 }
 
 export function kmBetween(aLat: number, aLng: number, bLat: number, bLng: number) {

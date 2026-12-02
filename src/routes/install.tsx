@@ -25,6 +25,7 @@ function InstallPage() {
   const [installed, setInstalled] = useState(false);
   const [promptEvent, setPromptEvent] = useState<InstallPrompt | null>(null);
   const [ready, setReady] = useState(false);
+  const [isIos, setIsIos] = useState(false);
   const [pending, setPending] = useState(false);
   const [retry, setRetry] = useState(false);
   const [url, setUrl] = useState("https://phone-touch.vercel.app/install");
@@ -32,6 +33,7 @@ function InstallPage() {
 
   useEffect(() => {
     setUrl(`${window.location.origin}/install`);
+    if (/iphone|ipad|ipod/i.test(navigator.userAgent)) setIsIos(true);
     let cancel = false;
 
     if (isStandaloneDisplay()) markInstalled();
@@ -123,6 +125,17 @@ function InstallPage() {
             </button>
             {retry ? <InstallSteps /> : null}
           </div>
+        ) : isIos ? (
+          <div className="space-y-3">
+            <div className="rounded-md border border-line bg-bg-elev p-4 text-sm leading-7">
+              <p className="font-medium">على الآيفون التثبيت يدوي من Safari.</p>
+              <p className="mt-1 text-muted">
+                الآيفون مش بيطلّع زر تثبيت تلقائي. افتح الصفحة في Safari واضغط زر
+                المشاركة ثم «إضافة إلى الشاشة الرئيسية».
+              </p>
+            </div>
+            <InstallSteps />
+          </div>
         ) : promptEvent ? (
           <button
             type="button"
@@ -134,7 +147,24 @@ function InstallPage() {
         ) : pending ? (
           <p className="text-center text-sm text-muted">جارٍ التثبيت... ثواني</p>
         ) : ready ? (
-          <InstallSteps />
+          <div className="space-y-3">
+            <div className="rounded-md border border-line bg-bg-elev p-4 text-sm leading-7">
+              <p className="font-medium">المتصفح مش مطلّع زر التثبيت التلقائي دلوقتي.</p>
+              <p className="mt-1 text-muted">
+                ده بيحصل لو التطبيق مثبّت أصلًا، أو المتصفح لسه ما اعتبرش الموقع قابل
+                للتثبيت. جرّب تحديث الصفحة بعد ما تتصفح شوية، أو ثبّته يدويًا من
+                الخطوات تحت.
+              </p>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="mt-3 inline-flex h-11 items-center rounded-md bg-pine px-4 text-sm font-medium text-pine-ink"
+              >
+                تحديث الصفحة والمحاولة تاني
+              </button>
+            </div>
+            <InstallSteps />
+          </div>
         ) : (
           <div className="h-14" />
         )}

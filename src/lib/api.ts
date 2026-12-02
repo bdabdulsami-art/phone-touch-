@@ -60,7 +60,7 @@ function inviteOf(v: unknown) {
 
 type OwnerGate = { id: number; status: MerchantStatus; dues: number | null };
 
-async function ownerGate(sql: Sql, userId: string): Promise<OwnerGate | null> {
+export async function ownerGate(sql: Sql, userId: string): Promise<OwnerGate | null> {
   const rows = await sql<{
     id: number;
     merchant_email: string | null;
@@ -87,7 +87,7 @@ async function ownerGate(sql: Sql, userId: string): Promise<OwnerGate | null> {
   }
 }
 
-function assertShopOpen(gate: OwnerGate | null) {
+export function assertShopOpen(gate: OwnerGate | null) {
   if (!gate) throw new Error("افتح المحل الأول");
   if (merchantBlocksSession(gate.status)) throw new Error(MERCHANT_BLOCKED);
   if (gate.status === "pending") throw new Error("طلبك قيد المراجعة");
@@ -192,7 +192,7 @@ function imageOf(v: unknown, required: boolean) {
   return v;
 }
 
-type ShopSql = {
+export type ShopSql = {
   id: number;
   shop_name: string;
   area: string;
@@ -209,7 +209,7 @@ type ShopSql = {
   image_url: string | null;
 };
 
-function mapShop(row: ShopSql): Shop {
+export function mapShop(row: ShopSql): Shop {
   const reviewCount = num(row.review_count);
   const located = Boolean(row.location_set);
   return {
@@ -230,7 +230,7 @@ function mapShop(row: ShopSql): Shop {
   };
 }
 
-type ProductSql = {
+export type ProductSql = {
   id: number;
   shop_id: number;
   name: string;
@@ -239,7 +239,7 @@ type ProductSql = {
   image_url: string;
 };
 
-function mapProduct(row: ProductSql): Product {
+export function mapProduct(row: ProductSql): Product {
   return {
     id: num(row.id),
     shopId: num(row.shop_id),
@@ -818,11 +818,12 @@ export const advanceOrder = createServerFn({ method: "POST" })
     const rows = await sql<{
       status: string;
       service_type: ServiceType;
+      kind: OrderKind;
       client_id: string;
       owner_user_id: string | null;
       is_demo: boolean;
     }>`
-      select o.status, o.service_type, o.client_id, s.owner_user_id, s.is_demo
+      select o.status, o.service_type, o.kind, o.client_id, s.owner_user_id, s.is_demo
       from orders o
       join shops s on s.id = o.shop_id
       where o.id = ${data.orderId}
@@ -835,7 +836,7 @@ export const advanceOrder = createServerFn({ method: "POST" })
     if (data.next === "cancelled") {
       if (!isClient || order.status !== "pending") throw new Error("لا يمكن إلغاء الطلب الآن");
     } else {
-      const allowed = techMoves(order.service_type, order.status);
+      const allowed = techMoves(order.service_type, order.status, order.kind);
       if (!allowed.includes(data.next)) throw new Error("الخطوة دي مش متاحة");
       if (!isOwner && !(isClient && order.is_demo)) throw new Error("استنى المحل يحدّث الحالة");
       if (isOwner) assertShopOpen(await ownerGate(sql, context.userId));

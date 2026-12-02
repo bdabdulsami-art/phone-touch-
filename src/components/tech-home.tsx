@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { addProduct, advanceOrder, deleteProduct, getTechBoard, setDiscount } from "@/lib/api";
+import { setRepairPrice } from "@/lib/api-pricing";
 import { usePhone, leaveIfBlocked } from "@/components/phone";
 import { Alert, Button, Discount, Field, TextInput } from "@/components/ui";
 import { fileToJpeg } from "@/lib/image";
@@ -54,12 +55,38 @@ export function TechHome() {
   if (!shop) return null;
   if (shop.merchantStatus === "pending") {
     return (
-      <div className="rise space-y-2">
-        <h1 className="text-2xl font-semibold">{shop.shopName}</h1>
-        <p className="text-sm font-medium">طلبك قيد المراجعة</p>
-        <p className="text-sm text-muted">
-          نراجع طلبك عادةً خلال 24 ساعة وسنُعلمك عند القبول، وبعدها تضيف موقعك وصورتك وخدماتك.
-        </p>
+      <div className="rise space-y-5">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold">{shop.shopName}</h1>
+          <p className="text-sm font-medium">طلبك قيد المراجعة</p>
+          <p className="text-sm text-muted">
+            نراجع طلبك عادةً خلال 24 ساعة وسنُعلمك عند القبول، وبعدها تضيف موقعك وصورتك وخدماتك.
+          </p>
+        </div>
+        <section className="space-y-2 rounded-xl border border-line bg-bg-elev p-4">
+          <h2 className="font-semibold">بيانات محلك</h2>
+          <p className="text-sm text-muted">{shop.area}</p>
+          <p className="text-sm">{shop.address}</p>
+          <p className="text-sm" dir="ltr">
+            {shop.phone}
+          </p>
+          <p className="text-sm">الخصم اللي اخترته: {shop.discount}%</p>
+        </section>
+        <section className="space-y-3 rounded-xl border border-line bg-bg-elev p-4">
+          <h2 className="font-semibold">إيه اللي يحصل دلوقتي؟</h2>
+          <ol className="list-decimal space-y-2 pr-5 text-sm leading-7 text-muted">
+            <li>فريق لمسة بيراجع طلبك وكود الدعوة، عادةً خلال 24 ساعة.</li>
+            <li>
+              بعد القبول، كمّل بيانات المحل من{" "}
+              <Link to="/account" className="font-medium text-pine underline">
+                حسابي
+              </Link>
+              : الصورة والموقع على الخريطة.
+            </li>
+            <li>بعد كده ضيف الإكسسوارات من تبويب "الإكسسوارات" هنا، وظبط نسبة الخصم.</li>
+            <li>لما يوصلك أول طلب، هتقدر تقبله، وتحدد سعر الإصلاح والعميل يوافق عليه قبل ما تبدأ.</li>
+          </ol>
+        </section>
       </div>
     );
   }
@@ -83,6 +110,18 @@ export function TechHome() {
         <p className="mt-1 text-sm text-muted">
           {shop.area} · الخصم الحالي {shop.discount}%
         </p>
+      </div>
+      <div className="grid grid-cols-4 gap-2 text-center">
+        <Stat label="الطلبات" value={orders == null ? "…" : String(orders.length)} />
+        <Stat
+          label="جديدة"
+          value={orders == null ? "…" : String(orders.filter((o) => o.status === "pending").length)}
+        />
+        <Stat
+          label="مكتملة"
+          value={orders == null ? "…" : String(orders.filter((o) => o.status === "completed").length)}
+        />
+        <Stat label="الإكسسوارات" value={String(products.length)} />
       </div>
       <div className="flex gap-2">
         {(
@@ -113,6 +152,19 @@ export function TechHome() {
             setError("");
             try {
               await advanceOrder({ data: { orderId, next } });
+              await load();
+            } catch (e) {
+              if (await leaveIfBlocked(e)) return;
+              setError(errMsg(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onPrice={async (orderId, price) => {
+            setBusy(true);
+            setError("");
+            try {
+              await setRepairPrice({ data: { orderId, price } });
               await load();
             } catch (e) {
               if (await leaveIfBlocked(e)) return;
@@ -165,21 +217,32 @@ export function TechHome() {
   );
 }
 
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border border-line bg-bg-elev px-2 py-3">
+      <p className="text-lg font-semibold tabular-nums">{value}</p>
+      <p className="text-xs text-muted">{label}</p>
+    </div>
+  );
+}
+
 function OrderList({
   orders,
   busy,
   onAct,
+  onPrice,
 }: {
   orders: OrderView[] | null;
   busy: boolean;
   onAct: (id: number, next: string) => Promise<void>;
+  onPrice: (id: number, price: number) => Promise<void>;
 }) {
   if (orders == null) return <div className="h-28 animate-pulse rounded-xl bg-line" />;
   if (!orders.length) return <p className="text-sm text-muted">لسه مفيش طلبات. لما عميل يطلب، هتظهر هنا بصورة الجهاز ووصف العطل.</p>;
   return (
     <ul className="space-y-3">
       {orders.map((order) => {
-        const moves = techMoves(order.serviceType, order.status);
+        const moves = techMoves(order.serviceType, order.status, order.kind);
         return (
           <li key={order.id} className="space-y-3 rounded-xl border border-line bg-bg-elev p-4">
             <div className="flex gap-3">
@@ -203,6 +266,18 @@ function OrderList({
             </div>
             <p className="text-sm font-medium">{STATUS_LABEL[order.status] ?? order.status}</p>
             <p className="text-xs text-subtle">{formatWhen(order.createdAt)}</p>
+            {order.kind === "repair" && (order.status === "accepted" || order.status === "courier_pickup") ? (
+              <PriceForm busy={busy} onSubmit={(price) => void onPrice(order.id, price)} />
+            ) : null}
+            {order.kind === "repair" && order.status === "price_set" ? (
+              <p className="text-sm text-muted">
+                سعر الإصلاح:{" "}
+                <span className="font-semibold tabular-nums">
+                  {order.price != null ? formatMoney(order.price) : "—"}
+                </span>{" "}
+                — في انتظار موافقة العميل.
+              </p>
+            ) : null}
             <div className="flex flex-wrap gap-2">
               {moves.map((next) => (
                 <Button
@@ -226,6 +301,40 @@ function OrderList({
         );
       })}
     </ul>
+  );
+}
+
+function PriceForm({ busy, onSubmit }: { busy: boolean; onSubmit: (price: number) => void }) {
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+  return (
+    <form
+      className="space-y-2 rounded-lg border border-line bg-bg p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const price = Math.round(Number(value));
+        if (!Number.isFinite(price) || price < 1) {
+          setError("اكتب سعر صحيح أكبر من صفر.");
+          return;
+        }
+        setError("");
+        onSubmit(price);
+      }}
+    >
+      <Field label="سعر الإصلاح (جنيه)">
+        <TextInput
+          inputMode="numeric"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="مثال: 350"
+          required
+        />
+      </Field>
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      <Button type="submit" disabled={busy}>
+        ابعت السعر للعميل
+      </Button>
+    </form>
   );
 }
 

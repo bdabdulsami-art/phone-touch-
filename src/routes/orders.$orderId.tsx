@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Check, ChevronRight } from "lucide-react";
 import { addReview, advanceOrder, getOrder } from "@/lib/api";
+import { decidePrice, setRepairPrice } from "@/lib/api-pricing";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
-import { Alert, Button, PhoneActions, ShopPhoto, Stars, TextArea } from "@/components/ui";
+import { Alert, Button, Field, PhoneActions, ShopPhoto, Stars, TextArea, TextInput } from "@/components/ui";
 import { DirectionsLink, PinMap } from "@/components/pin-map";
 import {
   STATUS_LABEL,
@@ -21,6 +22,16 @@ export const Route = createFileRoute("/orders/$orderId")({ component: TrackPage 
 function deviceLabel(order: OrderView) {
   const label = [order.deviceBrand, order.deviceModel].filter(Boolean).join(" ");
   return label || "—";
+}
+
+/** سطر السعر: الإكسسوار سعره ثابت من الأول، والصيانة سعرها بيتحدد بعد الفحص. */
+function priceLine(order: OrderView) {
+  if (order.kind === "accessory") {
+    return order.price != null ? ` · المنتج ${formatMoney(order.price)}` : "";
+  }
+  return order.price != null
+    ? ` · سعر الإصلاح ${formatMoney(order.price)}`
+    : ` · خصم الصيانة ${order.discount}%`;
 }
 
 function ShopFacts({ order }: { order: OrderView }) {
@@ -46,7 +57,7 @@ function ShopFacts({ order }: { order: OrderView }) {
         {order.serviceType === "delivery"
           ? `دليفري · ${formatMoney(order.deliveryClient)} عليك و${formatMoney(order.deliveryTech)} على المحل`
           : "استلام من المحل"}
-        {order.price != null ? ` · المنتج ${formatMoney(order.price)}` : ` · خصم الصيانة ${order.discount}%`}
+        {priceLine(order)}
       </p>
       {order.kind === "repair" ? <p className="text-sm">العطل: {order.problem}</p> : <p className="text-sm">{order.problem}</p>}
     </section>
@@ -84,7 +95,7 @@ function ClientFacts({ order }: { order: OrderView }) {
       )}
       <p className="text-sm text-muted">
         {order.serviceType === "delivery" ? "دليفري" : "حضور للمحل"}
-        {order.price != null ? ` · المنتج ${formatMoney(order.price)}` : ` · خصم الصيانة ${order.discount}%`}
+        {priceLine(order)}
       </p>
     </section>
   );
@@ -108,6 +119,7 @@ function TrackBody() {
   const [busy, setBusy] = useState(false);
   const [stars, setStars] = useState(5);
   const [comment, setComment] = useState("");
+  const [priceInput, setPriceInput] = useState("");
 
   async function load() {
     const next = await getOrder({ data: Number(orderId) });
@@ -145,13 +157,50 @@ function TrackBody() {
     }
   }
 
+  async function submitPrice(e: FormEvent) {
+    e.preventDefault();
+    if (!order) return;
+    const price = Math.round(Number(priceInput));
+    if (!Number.isFinite(price) || price < 1) {
+      setError("اكتب سعر صحيح أكبر من صفر.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await setRepairPrice({ data: { orderId: order.id, price } });
+      setPriceInput("");
+      await load();
+    } catch (e) {
+      if (await leaveIfBlocked(e)) return;
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function decide(approve: boolean) {
+    if (!order) return;
+    setBusy(true);
+    setError("");
+    try {
+      await decidePrice({ data: { orderId: order.id, approve } });
+      await load();
+    } catch (e) {
+      if (await leaveIfBlocked(e)) return;
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (error && !order) return <p className="text-sm text-danger">{error}</p>;
   if (!order) return <div className="h-48 animate-pulse rounded-xl bg-line" />;
 
   const stopped = order.status === "rejected" || order.status === "cancelled";
-  const steps = flowOf(order.serviceType);
+  const steps = flowOf(order.serviceType, order.kind);
   const current = steps.indexOf(order.status);
-  const moves = techMoves(order.serviceType, order.status);
+  const moves = techMoves(order.serviceType, order.status, order.kind);
   const shopOpen = !order.ownedShop || profile.shop?.merchantStatus === "active";
   const canDrive = (order.ownedShop && shopOpen) || (order.isDemo && !order.ownedShop);
   const isClient = !order.ownedShop || profile.shop?.id !== order.shopId;
@@ -198,6 +247,55 @@ function TrackBody() {
           })}
         </ol>
       )}
+
+      {order.kind === "repair" && order.status === "price_set" && isClient && !stopped ? (
+        <section className="space-y-3 rounded-xl border border-line bg-bg-elev p-4">
+          <h2 className="font-semibold">سعر الإصلاح</h2>
+          <p className="text-sm">
+            المحل حدد سعر الإصلاح:{" "}
+            <span className="font-semibold tabular-nums">
+              {order.price != null ? formatMoney(order.price) : "—"}
+            </span>
+          </p>
+          <p className="text-sm text-muted">
+            لو وافقت، المحل يبدأ الإصلاح. لو رفضت، الطلب يتلغي من غير أي تكلفة عليك.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy} onClick={() => void decide(true)}>
+              موافق، ابدأ الإصلاح
+            </Button>
+            <Button variant="danger" disabled={busy} onClick={() => void decide(false)}>
+              رفض السعر وإلغاء الطلب
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
+      {order.kind === "repair" && canDrive && (order.status === "accepted" || order.status === "courier_pickup") ? (
+        <form
+          className="space-y-3 rounded-xl border border-line bg-bg-elev p-4"
+          onSubmit={(e) => void submitPrice(e)}
+        >
+          <h2 className="font-semibold">حدد سعر الإصلاح</h2>
+          <p className="text-sm text-muted">
+            بعد الفحص، اكتب السعر النهائي للعميل. العميل هيوافق عليه من صفحة التتبع
+            قبل ما تبدأ الإصلاح.
+          </p>
+          <Field label="سعر الإصلاح (جنيه)">
+            <TextInput
+              inputMode="numeric"
+              value={priceInput}
+              onChange={(e) => setPriceInput(e.target.value)}
+              placeholder="مثال: 350"
+              required
+            />
+          </Field>
+          <Button type="submit" disabled={busy}>
+            ابعت السعر للعميل
+          </Button>
+        </form>
+      ) : null}
+
 
       {order.isDemo && !order.ownedShop && !stopped && order.status !== "completed" ? (
         <p className="text-sm text-muted">الطلب على محل تجريبي. حرّك الخطوة عشان تشوف مسار التتبع.</p>

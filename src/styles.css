@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* Leaflet CSS هنا عالميًا — مش في pin-map.tsx — لأن package.json فيه
+   "sideEffects": false فأي side-effect import جوه كومبوننت بيتشال من
+   نسخة الإنتاج، وده كان سبب الخريطة الفاضية. */
+@import "leaflet/dist/leaflet.css";
 
 @theme {
   --color-bg: #f3f1eb;

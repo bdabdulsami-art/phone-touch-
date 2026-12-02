@@ -9,6 +9,7 @@ import {
   formatKm,
   formatMoney,
   kmBetween,
+  normalizeArabic,
   type Product,
   type Shop,
 } from "@/lib/domain";
@@ -42,18 +43,47 @@ export function ClientHome() {
 
   const deals = useMemo(() => {
     const names = new Map((shops ?? []).map((s) => [s.id, s.shopName]));
+    const needle = normalizeArabic(q.trim());
     return products
       .filter((p) => p.discountPrice < p.price && names.has(p.shopId))
+      .filter((p) =>
+        needle
+          ? normalizeArabic(p.name).includes(needle) ||
+            normalizeArabic(names.get(p.shopId) ?? "").includes(needle)
+          : true,
+      )
       .map((p) => ({ ...p, shopName: names.get(p.shopId) ?? "", off: Math.round((1 - p.discountPrice / p.price) * 100) }))
       .sort((a, b) => b.off - a.off)
       .slice(0, 8);
-  }, [products, shops]);
+  }, [products, shops, q]);
 
   const list = useMemo(() => {
+    const needle = normalizeArabic(q.trim());
+    const productsByShop = new Map<number, string[]>();
+    for (const p of products) {
+      const names = productsByShop.get(p.shopId) ?? [];
+      names.push(normalizeArabic(p.name));
+      productsByShop.set(p.shopId, names);
+    }
     return (shops ?? [])
-      .filter((s) => s.area === area || s.shopName.trim() === "شاشه" || s.shopName.trim() === "شاشة")
-      .filter((s) => (minRating ? (s.rating ?? 0) >= minRating : true))
-      .filter((s) => (q.trim() ? s.shopName.includes(q.trim()) : true))
+      // فلتر المنطقة: مطابقة بعد التطبيع (أ/إ/آ، ة/ه…)، أو المحل منطقته مش
+      // من المناطق المعروفة أصلًا — يتعرض بمنطقته بدل ما يختفي بصمت.
+      // الاستثناء القديم باسم محل معين اتشال.
+      .filter(
+        (s) =>
+          normalizeArabic(s.area) === normalizeArabic(area) ||
+          !AREAS.some((a) => normalizeArabic(a.name) === normalizeArabic(s.area)),
+      )
+      // فلتر التقييم: المحل الجديد اللي لسه مفيش تقييمات (reviewCount = 0)
+      // ما يتخفيش بفلتر "4.5 وأكثر" — تقييم null معناه "لسه جديد" مش "صفر".
+      .filter((s) => (minRating ? s.reviewCount === 0 || (s.rating ?? 0) >= minRating : true))
+      // البحث: اسم المحل أو اسم أي إكسسوار من منتجاته.
+      .filter((s) =>
+        needle
+          ? normalizeArabic(s.shopName).includes(needle) ||
+            (productsByShop.get(s.id) ?? []).some((name) => name.includes(needle))
+          : true,
+      )
       .map((s) => ({
         ...s,
         km: origin && s.located ? kmBetween(origin.lat, origin.lng, s.lat, s.lng) : null,
@@ -65,7 +95,7 @@ export function ClientHome() {
         if (b.km == null) return -1;
         return a.km - b.km;
       });
-  }, [shops, area, minRating, q, sort, origin]);
+  }, [shops, products, area, minRating, q, sort, origin]);
 
   function locate() {
     if (!navigator.geolocation) {
@@ -94,7 +124,7 @@ export function ClientHome() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="ابحث باسم المحل"
+          placeholder="ابحث باسم المحل أو الإكسسوار"
           aria-label="بحث"
           className="h-full w-full bg-transparent text-base text-ink outline-none placeholder:text-subtle"
         />
@@ -140,6 +170,7 @@ export function ClientHome() {
         <FilterChip active={minRating === 4.5} onClick={() => setMinRating(minRating === 4.5 ? 0 : 4.5)}>
           ٤٫٥ وأكثر
         </FilterChip>
+        <span aria-hidden className="w-1 shrink-0" />
       </div>
 
       <section className="space-y-3">
@@ -150,8 +181,8 @@ export function ClientHome() {
             {deals.map((deal) => (
               <Link
                 key={deal.id}
-                to="/shop/$shopId"
-                params={{ shopId: String(deal.shopId) }}
+                to="/product/$productId"
+                params={{ productId: String(deal.id) }}
                 className="w-40 shrink-0 overflow-hidden rounded-xl border border-line bg-bg-elev"
               >
                 <img src={deal.imageUrl} alt="" className="aspect-square w-full object-cover" />
@@ -165,6 +196,7 @@ export function ClientHome() {
                 </div>
               </Link>
             ))}
+            <span aria-hidden className="w-1 shrink-0" />
           </div>
         ) : null}
       </section>

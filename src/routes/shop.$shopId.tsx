@@ -89,13 +89,17 @@ function ShopBody() {
         <ul className="grid grid-cols-2 gap-3">
           {products.map((product) => (
             <li key={product.id} className="overflow-hidden rounded-xl border border-line bg-bg-elev">
-              <img src={product.imageUrl} alt="" className="aspect-square w-full object-cover" />
-              <div className="space-y-2 p-3">
-                <p className="text-sm font-medium">{product.name}</p>
-                <p className="text-sm tabular-nums">
-                  <s className="text-subtle">{formatMoney(product.price)}</s>{" "}
-                  <span className="font-medium">{formatMoney(product.discountPrice)}</span>
-                </p>
+              <Link to="/product/$productId" params={{ productId: String(product.id) }}>
+                <img src={product.imageUrl} alt="" className="aspect-square w-full object-cover" />
+                <div className="space-y-2 p-3">
+                  <p className="text-sm font-medium">{product.name}</p>
+                  <p className="text-sm tabular-nums">
+                    <s className="text-subtle">{formatMoney(product.price)}</s>{" "}
+                    <span className="font-medium">{formatMoney(product.discountPrice)}</span>
+                  </p>
+                </div>
+              </Link>
+              <div className="px-3 pb-3">
                 <OrderLink
                   shopId={shop.id}
                   productId={product.id}
@@ -110,6 +114,9 @@ function ShopBody() {
       </section>
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">آراء العملاء</h2>
+        {reviews.length === 0 ? (
+          <p className="text-sm text-muted">لسه مفيش آراء من العملاء. بعد أول صيانة هتظهر التقييمات هنا.</p>
+        ) : null}
         <ul className="space-y-3">
           {reviews.map((review) => (
             <li key={review.id} className="rounded-xl border border-line bg-bg-elev p-4">

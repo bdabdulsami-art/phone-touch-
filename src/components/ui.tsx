@@ -129,9 +129,15 @@ export function HouseMark() {
 export function LegalLinks({ tone = "muted" }: { tone?: "muted" | "on-pine" }) {
   const look = tone === "on-pine" ? "text-pine-ink/80" : "text-muted";
   return (
-    <p className={`flex items-center justify-center gap-3 text-xs ${look}`}>
+    <p className={`flex flex-wrap items-center justify-center gap-3 text-xs ${look}`}>
       <Link to="/about" className="underline">
         عن لمسة
+      </Link>
+      <Link to="/faq" className="underline">
+        الأسئلة الشائعة
+      </Link>
+      <Link to="/contact" className="underline">
+        تواصل معنا
       </Link>
       <Link to="/privacy" className="underline">
         سياسة الخصوصية

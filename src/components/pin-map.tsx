@@ -1,6 +1,9 @@
-import { useEffect, useRef } from "react";
-import "leaflet/dist/leaflet.css";
+import { useEffect, useRef, useState } from "react";
 import { directionsUrl } from "@/lib/geo";
+
+// ملاحظة: leaflet.css بيتعملها import عالميًا في src/styles.css، مش هنا.
+// side-effect import هنا كان بيتشال من نسخة الإنتاج (package.json فيه
+// "sideEffects": false)، وده كان سبب الخريطة الفاضية.
 
 export function PinMap({
   lat,
@@ -18,6 +21,8 @@ export function PinMap({
   const markerRef = useRef<import("leaflet").Marker | null>(null);
   const onChangeRef = useRef(onChange);
   const posRef = useRef({ lat, lng });
+  const [tilesFailed, setTilesFailed] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
   onChangeRef.current = onChange;
   posRef.current = { lat, lng };
 
@@ -25,14 +30,31 @@ export function PinMap({
     let cancel = false;
     const node = host.current;
     if (!node) return;
+    setTilesFailed(false);
+    let tileErrors = 0;
+    let tileLoaded = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let watchdog: number | undefined;
+    let sizeTimer: number | undefined;
+    let onResize: (() => void) | null = null;
+
     void import("leaflet").then((L) => {
       if (cancel || mapRef.current) return;
       const start = posRef.current;
       const map = L.map(node, { zoomControl: true }).setView([start.lat, start.lng], 15);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      const layer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
+        subdomains: "abc",
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
+      });
+      layer.on("tileerror", () => {
+        tileErrors += 1;
+        if (tileErrors >= 6 && !tileLoaded) setTilesFailed(true);
+      });
+      layer.on("tileload", () => {
+        tileLoaded = true;
+      });
+      layer.addTo(map);
       const marker = L.marker([start.lat, start.lng], {
         draggable,
         icon: L.divIcon({
@@ -47,24 +69,67 @@ export function PinMap({
       });
       mapRef.current = map;
       markerRef.current = marker;
-      window.setTimeout(() => map.invalidateSize(), 0);
+      // المقاس ممكن يتغير بعد الأنيميشن أو تدوير الشاشة.
+      sizeTimer = window.setTimeout(() => map.invalidateSize(), 350);
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => map.invalidateSize());
+        resizeObserver.observe(node);
+      }
+      onResize = () => map.invalidateSize();
+      window.addEventListener("resize", onResize);
+      window.addEventListener("orientationchange", onResize);
+      // لو مفيش ولا بلاطة اتحملت خلال 8 ثواني، اعتبر الخريطة فاشلة.
+      watchdog = window.setTimeout(() => {
+        if (!tileLoaded) setTilesFailed(true);
+      }, 8000);
     });
     return () => {
       cancel = true;
+      window.clearTimeout(watchdog);
+      window.clearTimeout(sizeTimer);
+      resizeObserver?.disconnect();
+      if (onResize) {
+        window.removeEventListener("resize", onResize);
+        window.removeEventListener("orientationchange", onResize);
+      }
       mapRef.current?.remove();
       mapRef.current = null;
       markerRef.current = null;
     };
-  }, [draggable]);
+  }, [draggable, retryKey]);
 
   useEffect(() => {
     markerRef.current?.setLatLng([lat, lng]);
     mapRef.current?.panTo([lat, lng]);
   }, [lat, lng]);
 
+  if (tilesFailed) {
+    return (
+      <div className="space-y-1">
+        <div className="flex h-56 w-full flex-col items-center justify-center gap-2 rounded-xl border border-line bg-bg-elev p-4 text-center">
+          <p className="text-sm font-medium">الخريطة مش راضية تتحمّل دلوقتي</p>
+          <p className="text-xs text-muted">ممكن تكون مشكلة شبكة. تقدر تفتح الاتجاهات أو تجرب تاني.</p>
+          <div className="flex w-full gap-2">
+            <div className="flex-1">
+              <DirectionsLink lat={lat} lng={lng} />
+            </div>
+            <button
+              type="button"
+              onClick={() => setRetryKey((k) => k + 1)}
+              className="inline-flex h-11 flex-1 items-center justify-center rounded-md border border-line bg-bg-elev text-sm font-medium"
+            >
+              جرّب تاني
+            </button>
+          </div>
+        </div>
+        <p className="text-xs text-muted">الخريطة © مساهمو OpenStreetMap</p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-1">
-      <div ref={host} className="h-56 w-full overflow-hidden rounded-xl border border-line" />
+      <div ref={host} key={retryKey} className="h-56 w-full overflow-hidden rounded-xl border border-line" />
       <p className="text-xs text-muted">الخريطة © مساهمو OpenStreetMap</p>
     </div>
   );

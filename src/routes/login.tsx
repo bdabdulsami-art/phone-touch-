@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { authClient, authEnabled } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { createProfile } from "@/lib/api";
@@ -180,6 +180,13 @@ function Login() {
               required
             />
           </Field>
+          {emailMode === "in" ? (
+            <p className="text-sm">
+              <Link to="/forgot-password" className="font-medium text-pine underline">
+                نسيت كلمة السر؟
+              </Link>
+            </p>
+          ) : null}
           {emailMode === "up" ? <TermsConsent checked={terms} onChange={setTerms} /> : null}
           <Button type="submit" className="w-full" disabled={busy || (emailMode === "up" && !terms)}>
             {busy ? "لحظة..." : emailMode === "up" ? "إنشاء الحساب" : "دخول"}

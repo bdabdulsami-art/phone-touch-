@@ -175,7 +175,14 @@ function OrderBody() {
       ) : null}
 
       <div className="rounded-xl border border-line bg-bg-elev p-4 text-sm">
-        {accessory ? <p>سعر المنتج {formatMoney(goods)}</p> : <p>تكلفة الإصلاح تتحدد بعد الفحص، والخصم {shop.discount}%.</p>}
+        {accessory ? (
+          <p>سعر المنتج {formatMoney(goods)}</p>
+        ) : (
+          <p>
+            تكلفة الإصلاح تتحدد بعد الفحص، والخصم {shop.discount}%. بعد الفحص، المحل هيحدد
+            السعر، وانت توافق عليه من صفحة التتبع قبل ما يبدأ الإصلاح.
+          </p>
+        )}
         <p className="mt-1">{delivery ? `توصيل ${formatMoney(DELIVERY_FEE)}` : "من غير توصيل"}</p>
         {accessory ? <p className="mt-2 font-semibold tabular-nums">المطلوب الآن {formatMoney(totalKnown)}</p> : null}
       </div>
