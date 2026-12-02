@@ -58,9 +58,13 @@
   display: none;
 }
 
+/* ملاحظة: ممنوع إضافة height هنا. الـ host div في pin-map.tsx واخد h-56
+   (14rem)، وأي height في القاعدة دي — حتى 100% — بتغلّب على h-56 لأن القاعدة
+   دي مش جوه layer وTailwind v4 بيحط الـ utilities جوه @layer utilities،
+   فكانت الخريطة بتنكمش لصفر (الـ panes بتاعة Leaflet مطلقة التموضع فمفيش
+   محتوى يدي الحاوية ارتفاع). */
 .leaflet-container {
   z-index: 0;
-  height: 100%;
   width: 100%;
   font-family: inherit;
 }

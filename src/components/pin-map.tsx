@@ -129,7 +129,12 @@ export function PinMap({
 
   return (
     <div className="space-y-1">
-      <div ref={host} key={retryKey} className="h-56 w-full overflow-hidden rounded-xl border border-line" />
+      <div
+        ref={host}
+        key={retryKey}
+        style={{ height: "14rem" }}
+        className="h-56 w-full overflow-hidden rounded-xl border border-line"
+      />
       <p className="text-xs text-muted">الخريطة © مساهمو OpenStreetMap</p>
     </div>
   );
