@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { ChevronRight, MapPin } from "lucide-react";
 import { getShop } from "@/lib/api";
+import { listShopPrices } from "@/lib/api-pricing";
 import { Shell } from "@/components/phone";
 import { Discount, PhoneActions, ShopPhoto, Stars } from "@/components/ui";
 import { DirectionsLink, GoogleMapEmbed } from "@/components/pin-map";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { safeNext } from "@/lib/return-path";
-import { errMsg, formatMoney, formatWhen, type Product, type Review, type Shop } from "@/lib/domain";
+import { errMsg, formatMoney, formatWhen, type Product, type Review, type Shop, type ShopPrice } from "@/lib/domain";
 
 export const Route = createFileRoute("/shop/$shopId")({ component: ShopPage });
 
@@ -24,6 +25,7 @@ function ShopBody() {
   const [shop, setShop] = useState<Shop | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [prices, setPrices] = useState<ShopPrice[]>([]);
   const [error, setError] = useState("");
   const [mapShown, setMapShown] = useState(true);
 
@@ -38,6 +40,14 @@ function ShopBody() {
       })
       .catch((e) => {
         if (!cancel) setError(errMsg(e));
+      });
+    listShopPrices({ data: Number(shopId) })
+      .then((data) => {
+        if (cancel) return;
+        setPrices(data.prices);
+      })
+      .catch(() => {
+        if (!cancel) setPrices([]);
       });
     return () => {
       cancel = true;
@@ -61,6 +71,20 @@ function ShopBody() {
         </div>
         <p className="text-sm text-muted">{shop.area}</p>
         <p className="text-sm">{shop.address}</p>
+        {shop.workingHours ? (
+          <p className="text-sm">مواعيد العمل: {shop.workingHours}</p>
+        ) : (
+          <p className="text-sm text-muted">المحل لم يحدد مواعيد العمل بعد.</p>
+        )}
+        {shop.specialties.length ? (
+          <ul className="flex flex-wrap gap-2">
+            {shop.specialties.map((item) => (
+              <li key={item} className="rounded-md border border-line bg-bg-elev px-2 py-1 text-xs font-medium">
+                {item}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {shop.located ? (
           <div className="space-y-2">
             <button
@@ -81,10 +105,7 @@ function ShopBody() {
         )}
         <Stars value={shop.rating} count={shop.reviewCount} />
         <p className="text-sm">{shop.about}</p>
-        <p className="text-sm" dir="ltr">
-          {shop.phone}
-        </p>
-        <PhoneActions phone={shop.phone} />
+        <PhoneActions phone={shop.phone} whatsappOnly />
         {shop.isDemo ? (
           <p className="rounded-lg border border-line bg-bg-elev p-3 text-sm text-muted">
             محل تجريبي عشان تجرب الطلب. بعد التأكيد تقدر تحرّك خطوات التتبع بنفسك.
@@ -94,6 +115,36 @@ function ShopBody() {
       <OrderLink shopId={shop.id} className="inline-flex h-11 w-full items-center justify-center rounded-md bg-pine text-sm font-medium text-pine-ink">
         اطلب صيانة
       </OrderLink>
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">أسعار استرشادية</h2>
+        {prices.length === 0 ? (
+          <p className="text-sm text-muted">الأسعار بعد المعاينة.</p>
+        ) : (
+          <>
+            <ul className="space-y-2">
+              {prices.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-bg-elev p-3">
+                  <p className="text-sm font-medium">{item.label}</p>
+                  <p className="text-sm tabular-nums">تبدأ من {formatMoney(item.minPrice)}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted">الأسعار استرشادية، والسعر النهائي بعد المعاينة.</p>
+          </>
+        )}
+      </section>
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">من شغل المحل</h2>
+        {shop.workPhotos.length === 0 ? (
+          <p className="text-sm text-muted">المحل لم يضف صور من شغله بعد.</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            {shop.workPhotos.map((src, i) => (
+              <img key={`${src}-${i}`} src={src} alt="من شغل المحل" className="h-44 w-full rounded-xl object-cover" />
+            ))}
+          </div>
+        )}
+      </section>
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">الإكسسوارات</h2>
         {products.length === 0 ? <p className="text-sm text-muted">مفيش منتجات معروضة دلوقتي.</p> : null}
@@ -125,6 +176,11 @@ function ShopBody() {
       </section>
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">آراء العملاء</h2>
+        {shop.rating != null ? (
+          <p className="text-sm text-muted">
+            متوسط التقييم {shop.rating.toFixed(1)} من 5 ({shop.reviewCount})
+          </p>
+        ) : null}
         {reviews.length === 0 ? (
           <p className="text-sm text-muted">لسه مفيش آراء من العملاء. بعد أول صيانة هتظهر التقييمات هنا.</p>
         ) : null}

@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
-import { authMiddleware } from "@/lib/auth/middleware";
+import { authMiddleware, publicReadMiddleware } from "@/lib/auth/middleware";
 import { assertShopOpen, ownerGate } from "@/lib/api";
-import { num } from "@/lib/domain";
+import { num, type ShopPrice } from "@/lib/domain";
 
 /**
  * خطوة تحديد سعر الإصلاح وموافقة العميل عليه (أوامر الصيانة بس).
@@ -107,5 +107,96 @@ export const decidePrice = createServerFn({ method: "POST" })
       returning id
     `;
     if (!updated.length) throw new Error("الحالة اتغيرت. حدّث الصفحة");
+    return { ok: true };
+  });
+
+/**
+ * قائمة الأسعار الاسترشادية للمحل (item 6) — جدول shop_prices (migration 0011).
+ * أسعار "تبدأ من" بيكتبها المحل بنفسه من لوحة التحكم؛ مفيش أسعار افتراضية
+ * ولا أسعار مخترعة: المحل اللي ما دخلش أسعار بتظهر صفحته "الأسعار بعد المعاينة".
+ * - listShopPrices: قراءة عامة (صفحة المحل + لوحة المحل).
+ * - saveShopPrice: صاحب المحل بس؛ upsert بالاسم (shop + label) من غير
+ *   unique index — لو فيه صف بنفس الاسم بيتحدّث سعره، غير كده بيتضاف صف جديد.
+ * - deleteShopPrice: صاحب المحل بس، بيمسح صف من محله.
+ */
+
+type ShopPriceRow = {
+  id: number;
+  label: string;
+  min_price_egp: number | string;
+};
+
+export const listShopPrices = createServerFn({ method: "GET" })
+  .validator((input: unknown) => {
+    const id = num(input);
+    if (!Number.isInteger(id) || id < 1) throw new Error("محل غير موجود");
+    return id;
+  })
+  .middleware([publicReadMiddleware])
+  .handler(async ({ data: shopId }): Promise<{ prices: ShopPrice[] }> => {
+    const sql = await getSql();
+    const rows = await sql<ShopPriceRow>`
+      select id, label, min_price_egp
+      from shop_prices where shop_id = ${shopId}
+      order by id
+    `;
+    return {
+      prices: rows.map((r) => ({ id: num(r.id), label: r.label, minPrice: num(r.min_price_egp) })),
+    };
+  });
+
+export const saveShopPrice = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const body = (input ?? {}) as Record<string, unknown>;
+    const label = typeof body.label === "string" ? body.label.trim().slice(0, 80) : "";
+    const minPrice = Math.round(num(body.minPrice));
+    if (label.length < 2) throw new Error("اكتب اسم الخدمة");
+    if (!Number.isInteger(minPrice) || minPrice < 1) throw new Error("اكتب سعر صحيح أكبر من صفر.");
+    return { label, minPrice };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    const gate = await ownerGate(sql, context.userId);
+    if (!gate) throw new Error("افتح المحل الأول");
+    assertShopOpen(gate);
+    const existing = await sql<{ id: number }>`
+      select id from shop_prices
+      where shop_id = ${gate.id} and label = ${data.label}
+      limit 1
+    `;
+    if (existing[0]) {
+      await sql`
+        update shop_prices set min_price_egp = ${data.minPrice}
+        where id = ${existing[0].id} and shop_id = ${gate.id}
+      `;
+      return { id: num(existing[0].id) };
+    }
+    const rows = await sql<{ id: number }>`
+      insert into shop_prices (shop_id, label, min_price_egp)
+      values (${gate.id}, ${data.label}, ${data.minPrice})
+      returning id
+    `;
+    return { id: num(rows[0]?.id) };
+  });
+
+export const deleteShopPrice = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const id = num(input);
+    if (!Number.isInteger(id) || id < 1) throw new Error("سعر غير موجود");
+    return id;
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    const gate = await ownerGate(sql, context.userId);
+    if (!gate) throw new Error("افتح المحل الأول");
+    assertShopOpen(gate);
+    const rows = await sql`
+      delete from shop_prices
+      where id = ${data} and shop_id = ${gate.id}
+      returning id
+    `;
+    if (!rows.length) throw new Error("السعر مش عندك");
     return { ok: true };
   });

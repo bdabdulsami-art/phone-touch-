@@ -10,6 +10,11 @@ export const DEFAULT_APP_NAME = "Grok App";
 export const OG_SERVICE_URL_DEFAULT = "https://og.grok.me";
 export const OG_SITE_REL_PATH = "src/lib/og/site.json";
 
+/** Canonical public URL of the deployed app — used for absolute OG tags. */
+export const CANONICAL_SITE_URL = "https://phone-touch.vercel.app";
+/** Share-card image: the app icon (512×512 PNG) served from public/icons/. */
+export const CANONICAL_OG_IMAGE = "https://phone-touch.vercel.app/icons/icon-512.png";
+
 const SHARE_META_KEYS = new Set([
   "og:title",
   "og:description",
@@ -226,7 +231,6 @@ export function grokPwaHeadTags(_appName = DEFAULT_APP_NAME) {
   ];
 }
 
-export const GROK_EXTENSIONS_SCRIPT_SRC = "https://grok.com/grok-app-builder/extensions.js";
 
 export function readGrokProjectId() {
   const fromProcess = typeof process !== "undefined" ? process.env?.VITE_PROJECT_ID : "";
@@ -258,19 +262,18 @@ export function grokXCreatorHeadTags(creator = readXCreator(), creatorId = readX
   ];
 }
 
-/** Platform "Created with Grok" banner — injected into every HTML document. */
+/**
+ * Project-id meta only. The grok.com extensions.js script used to be
+ * injected here too; it was removed (fixes-11) — no app code depends on it
+ * (verified: no reference to its globals anywhere in src/ or server/),
+ * and the /__grok/manifest link + preview-host bridge are untouched.
+ */
 export function grokExtensionsHeadTags(projectId = readGrokProjectId()) {
   const id = escapeHtml(projectId);
   const tags = [];
   if (projectId) {
     tags.push(`<meta name="grok-project-id" content="${id}">`);
   }
-  if (!readGrokExtensionsEnabled()) return tags;
-  tags.push(
-    `<script src="${GROK_EXTENSIONS_SCRIPT_SRC}"${
-      projectId ? ` data-project-id="${id}"` : ""
-    } defer></script>`,
-  );
   return tags;
 }
 
@@ -386,8 +389,20 @@ export function grokOgHeadTags({
   }
   if (String(site.type ?? "").toLowerCase() === "x:game") {
     tags.push(`<meta property="og:type" content="x:game">`);
+  } else {
+    tags.push(`<meta property="og:type" content="website">`);
   }
-  if (publicHost) {
+  tags.push(`<meta property="og:url" content="${CANONICAL_SITE_URL}/">`);
+  if (CANONICAL_OG_IMAGE) {
+    // Fixed share image (the app icon, 512×512): absolute, so crawlers get
+    // it on every host — including the *.vercel.app deploy, where
+    // resolvePublicHost() returns "" and no og:image was emitted at all.
+    // public/og.jpg still exists in the repo but is NOT used here, by spec.
+    tags.push(`<meta property="og:image" content="${CANONICAL_OG_IMAGE}">`);
+    tags.push(`<meta name="twitter:image" content="${CANONICAL_OG_IMAGE}">`);
+    tags.push(`<meta property="og:image:width" content="512">`);
+    tags.push(`<meta property="og:image:height" content="512">`);
+  } else if (publicHost) {
     const asset = resolveOgCardAsset(site, cwd);
     const custom = Boolean(asset);
     let image = custom
@@ -399,6 +414,8 @@ export function grokOgHeadTags({
     tags.push(`<meta name="twitter:image" content="${escapeHtml(image)}">`);
     tags.push(`<meta property="og:image:width" content="1200">`);
     tags.push(`<meta property="og:image:height" content="630">`);
+  }
+  if (publicHost) {
     const banner = String(site.banner ?? "").trim();
     if (banner) {
       const bannerUrl = `https://${publicHost}${banner.startsWith("/") ? banner : `/${banner}`}`;
@@ -490,9 +507,9 @@ export function injectGrokPwaHead(html, ctx = {}) {
     grokOgHeadTags({ host, appName, site, documentTitle, cwd }).join(""),
   );
 
-  if (readGrokExtensionsEnabled() && !next.includes("/grok-app-builder/extensions.js")) {
-    missing.push(...grokExtensionsHeadTags(projectId));
-  } else if (projectId && !next.includes('name="grok-project-id"')) {
+  // The extensions.js script is no longer injected (fixes-11); only the
+  // grok-project-id meta is still emitted, when a project id is configured.
+  if (projectId && !next.includes('name="grok-project-id"')) {
     missing.push(`<meta name="grok-project-id" content="${escapeHtml(projectId)}">`);
   }
   if (

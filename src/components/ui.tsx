@@ -82,12 +82,21 @@ export function Discount({ value }: { value: number }) {
   );
 }
 
-export function PhoneActions({ phone }: { phone: string }) {
+export function PhoneActions({ phone, whatsappOnly }: { phone: string; whatsappOnly?: boolean }) {
   const local = phoneOk(phone);
   if (!local) return null;
   const wa = `20${local.slice(1)}`;
   const look =
     "inline-flex h-11 items-center justify-center rounded-md border border-line bg-bg-elev px-4 text-sm font-medium";
+  if (whatsappOnly) {
+    return (
+      <div className="flex flex-wrap gap-2">
+        <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" className={look}>
+          كلّم المحل على واتساب
+        </a>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-wrap gap-2">
       <a href={`tel:${local}`} className={look}>

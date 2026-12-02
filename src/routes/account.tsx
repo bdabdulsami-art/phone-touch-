@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { UserButton } from "@/lib/auth/gates";
-import { getMyDeletionRequest, requestAccountDeletion, saveShop, saveShopLocation, updateProfile, uploadShopImage } from "@/lib/api";
+import { getMyDeletionRequest, requestAccountDeletion, saveShop, saveShopLocation, updateProfile, uploadShopImage, uploadWorkPhoto } from "@/lib/api";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
 import { PinMap } from "@/components/pin-map";
 import { Alert, AreaSelect, Button, Field, ShopPhoto, TextInput } from "@/components/ui";
-import { areaChoices, errMsg, formatMoney } from "@/lib/domain";
+import { SPECIALTIES, areaChoices, errMsg, formatMoney } from "@/lib/domain";
 import { ASYUT, readGps } from "@/lib/geo";
+import { Camera, X } from "lucide-react";
 import { compressShopPhoto } from "@/lib/image";
 
 export const Route = createFileRoute("/account")({ component: AccountPage });
@@ -31,6 +32,12 @@ function AccountBody() {
   const [shopPhone, setShopPhone] = useState(profile.shop?.phone ?? profile.phone);
   const [shopArea, setShopArea] = useState(profile.shop?.area ?? profile.area);
   const [shopAddress, setShopAddress] = useState(profile.shop?.address ?? "");
+  const [warrantyDays, setWarrantyDays] = useState(
+    profile.shop?.warrantyDays == null ? "" : String(profile.shop.warrantyDays),
+  );
+  const [workingHours, setWorkingHours] = useState(profile.shop?.workingHours ?? "");
+  const [specialties, setSpecialties] = useState<string[]>([...(profile.shop?.specialties ?? [])]);
+  const [workPhotos, setWorkPhotos] = useState<string[]>([...(profile.shop?.workPhotos ?? [])]);
   const [inviteCode, setInviteCode] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -143,7 +150,7 @@ function AccountBody() {
           <div className="space-y-3">
             <p className="text-sm font-medium">طلبك قيد المراجعة</p>
             <p className="text-sm text-muted">
-              نراجع طلبك عادةً خلال 24 ساعة وسنُعلمك عند القبول، وبعدها تضيف موقعك وصورتك وخدماتك.
+              طلبك قيد المراجعة، وهنبلغك أول ما يتقبل، وبعدها تضيف موقعك وصورتك وخدماتك.
             </p>
             <ShopImageForm imageUrl={profile.shop.imageUrl} onSaved={refresh} />
             <ShopPinForm
@@ -170,6 +177,7 @@ function AccountBody() {
               located={profile.shop.locationSet}
               onSaved={refresh}
             />
+            <WorkPhotosPicker urls={workPhotos} onChange={setWorkPhotos} disabled={busy} />
             <form
               className="space-y-3"
               onSubmit={(e) => {
@@ -184,6 +192,10 @@ function AccountBody() {
                     address: shopAddress,
                     area: shopArea,
                     discount: profile.shop?.discount ?? 15,
+                    warrantyDays: warrantyDays.trim() === "" ? null : Number(warrantyDays),
+                    workingHours,
+                    specialties,
+                    workPhotos,
                   },
                 })
                   .then(() => refresh())
@@ -213,6 +225,41 @@ function AccountBody() {
               <Field label="عنوان المحل">
                 <TextInput value={shopAddress} onChange={(e) => setShopAddress(e.target.value)} />
               </Field>
+              <Field label="مدة الضمان (يوم، اختياري)">
+                <TextInput
+                  value={warrantyDays}
+                  onChange={(e) => setWarrantyDays(e.target.value)}
+                  inputMode="numeric"
+                  placeholder="عدد الأيام"
+                />
+              </Field>
+              <Field label="مواعيد العمل (اختياري)">
+                <TextInput
+                  value={workingHours}
+                  onChange={(e) => setWorkingHours(e.target.value)}
+                  placeholder="مثال: يوميًا 10ص–10م"
+                />
+              </Field>
+              <fieldset className="space-y-1">
+                <legend className="text-sm font-medium text-muted">التخصصات (اختياري)</legend>
+                <div className="flex flex-wrap gap-2">
+                  {SPECIALTIES.map((item) => (
+                    <label key={item} className="flex h-11 cursor-pointer items-center gap-2 rounded-md border border-line bg-bg-elev px-3 text-sm font-medium">
+                      <input
+                        type="checkbox"
+                        className="size-4"
+                        checked={specialties.includes(item)}
+                        onChange={(e) =>
+                          setSpecialties((prev) =>
+                            e.target.checked ? [...prev, item] : prev.filter((s) => s !== item),
+                          )
+                        }
+                      />
+                      {item}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
               <Button type="submit" disabled={busy}>
                 تحديث المحل
               </Button>
@@ -366,6 +413,78 @@ function ShopImageForm({ imageUrl, onSaved }: { imageUrl: string | null; onSaved
       </label>
       {note ? <p className="text-sm text-pine">{note}</p> : null}
       <Alert>{error}</Alert>
+    </div>
+  );
+}
+
+function WorkPhotosPicker({
+  urls,
+  onChange,
+  disabled,
+}: {
+  urls: string[];
+  onChange: (urls: string[]) => void;
+  disabled?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function pick(file: File) {
+    if (urls.length >= 4 || disabled) return;
+    setBusy(true);
+    setError("");
+    try {
+      const data = await compressShopPhoto(file);
+      const res = await uploadWorkPhoto({ data: { data } });
+      onChange([...urls, res.imageUrl]);
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">صور من شغل المحل ({urls.length}/٤)</p>
+      <p className="text-xs text-muted">حد أقصى ٤ صور. بتظهر على صفحة المحل، وبتتحفظ مع تحديث بيانات المحل.</p>
+      {urls.length ? (
+        <div className="grid grid-cols-3 gap-2">
+          {urls.map((src, i) => (
+            <div key={`${src}-${i}`} className="relative">
+              <img src={src} alt="من شغل المحل" className="h-24 w-full rounded-lg object-cover" />
+              <button
+                type="button"
+                aria-label="حذف الصورة"
+                disabled={disabled}
+                onClick={() => onChange(urls.filter((_, j) => j !== i))}
+                className="absolute left-1 top-1 grid size-6 place-items-center rounded-full bg-bg-elev text-danger disabled:opacity-40"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {urls.length < 4 ? (
+        <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-bg-elev text-sm font-medium">
+          <Camera className="size-4" strokeWidth={1.75} />
+          {busy ? "بنرفع الصورة..." : "أضف صورة من شغل المحل"}
+          <input
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            disabled={disabled || busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              e.target.value = "";
+              void pick(file);
+            }}
+          />
+        </label>
+      ) : null}
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
     </div>
   );
 }

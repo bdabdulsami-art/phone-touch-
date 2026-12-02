@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { RepairPhotosPicker } from "@/components/repair-photos";
 import { Link } from "@tanstack/react-router";
 import { addProduct, advanceOrder, deleteProduct, getTechBoard, setDiscount } from "@/lib/api";
-import { setRepairPrice } from "@/lib/api-pricing";
+import { deleteShopPrice, listShopPrices, saveShopPrice, setRepairPrice } from "@/lib/api-pricing";
 import { usePhone, leaveIfBlocked } from "@/components/phone";
 import { Alert, Button, Discount, Field, TextInput } from "@/components/ui";
 import { fileToJpeg } from "@/lib/image";
@@ -16,15 +16,17 @@ import {
   techMoves,
   type OrderView,
   type Product,
+  type ShopPrice,
 } from "@/lib/domain";
 
 export function TechHome() {
   const { profile, refresh } = usePhone();
   const shop = profile.shop;
   const open = shop?.merchantStatus === "active";
-  const [tab, setTab] = useState<"orders" | "discount" | "products">("orders");
+  const [tab, setTab] = useState<"orders" | "discount" | "products" | "prices">("orders");
   const [orders, setOrders] = useState<OrderView[] | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [prices, setPrices] = useState<ShopPrice[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -32,6 +34,17 @@ export function TechHome() {
     const data = await getTechBoard();
     setOrders(data.orders);
     setProducts(data.products);
+  }
+
+  async function loadPrices() {
+    if (!shop?.id) return;
+    try {
+      const data = await listShopPrices({ data: shop.id });
+      setPrices(data.prices);
+    } catch (e) {
+      if (await leaveIfBlocked(e)) return;
+      setError(errMsg(e));
+    }
   }
 
   useEffect(() => {
@@ -42,6 +55,7 @@ export function TechHome() {
         if (cancel) return;
         setOrders(data.orders);
         setProducts(data.products);
+        void loadPrices();
       })
       .catch(async (e) => {
         if (cancel) return;
@@ -130,6 +144,7 @@ export function TechHome() {
             ["orders", "الطلبات"],
             ["discount", "الخصم"],
             ["products", "الإكسسوارات"],
+            ["prices", "الأسعار"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -195,6 +210,25 @@ export function TechHome() {
           }}
         />
       ) : null}
+      {tab === "prices" ? (
+        <ShopPricesPanel
+          prices={prices}
+          busy={busy}
+          onChange={async (fn) => {
+            setBusy(true);
+            setError("");
+            try {
+              await fn();
+              await loadPrices();
+            } catch (e) {
+              if (await leaveIfBlocked(e)) return;
+              setError(errMsg(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      ) : null}
       {tab === "products" ? (
         <ProductsPanel
           products={products}
@@ -245,7 +279,10 @@ function OrderList({
       {orders.map((order) => {
         const moves = techMoves(order.serviceType, order.status, order.kind);
         return (
-          <li key={order.id} className="space-y-3 rounded-xl border border-line bg-bg-elev p-4">
+          <li
+            key={order.id}
+            className={`space-y-3 rounded-xl border p-4 ${order.status === "pending" ? "border-pine bg-bg-elev" : "border-line bg-bg-elev"}`}
+          >
             <div className="flex gap-3">
               {order.deviceImage ? (
                 <img src={order.deviceImage} alt="" className="size-16 rounded-md object-cover" />
@@ -266,7 +303,14 @@ function OrderList({
                 {order.kind === "repair" ? <p className="mt-1 text-sm">{order.problem}</p> : null}
               </div>
             </div>
-            <p className="text-sm font-medium">{statusLabel(order.status, order.kind)}</p>
+            <p className="text-sm font-medium">
+              {statusLabel(order.status, order.kind)}
+              {order.status === "pending" ? (
+                <span className="mr-2 inline-flex h-7 items-center rounded-md bg-pine px-2 text-xs font-medium text-pine-ink">
+                  جديد
+                </span>
+              ) : null}
+            </p>
             <p className="text-xs text-subtle">{formatWhen(order.createdAt)}</p>
             {order.kind === "repair" && (order.status === "accepted" || order.status === "courier_pickup") ? (
               <PriceForm busy={busy} onSubmit={(price) => void onPrice(order.id, price)} />
@@ -478,6 +522,66 @@ function ProductsPanel({
               </p>
             </div>
             <Button variant="danger" disabled={busy} onClick={() => void onChange(async () => { await deleteProduct({ data: product.id }); })}>
+              حذف
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ShopPricesPanel({
+  prices,
+  busy,
+  onChange,
+}: {
+  prices: ShopPrice[];
+  busy: boolean;
+  onChange: (fn: () => Promise<void>) => Promise<void>;
+}) {
+  const [label, setLabel] = useState("");
+  const [price, setPrice] = useState("");
+
+  return (
+    <div className="space-y-4">
+      <form
+        className="space-y-3 rounded-xl border border-line bg-bg-elev p-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void onChange(async () => {
+            await saveShopPrice({ data: { label, minPrice: Number(price) } });
+            setLabel("");
+            setPrice("");
+          });
+        }}
+      >
+        <h2 className="font-semibold">أسعار استرشادية</h2>
+        <p className="text-sm text-muted">
+          الأسعار دي استرشادية وبتبدأ من السعر اللي تكتبه، والسعر النهائي بيتحدد بعد المعاينة. عشان تعدّل سعر
+          خدمة، اكتب نفس الاسم بسعر جديد.
+        </p>
+        <Field label="اسم الخدمة">
+          <TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="مثال: تغيير شاشة" required />
+        </Field>
+        <Field label="تبدأ من (جنيه)">
+          <TextInput inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="مثال: 500" required />
+        </Field>
+        <Button type="submit" disabled={busy}>
+          حفظ السعر
+        </Button>
+      </form>
+      {prices.length === 0 ? (
+        <p className="text-sm text-muted">لسه مفيش أسعار استرشادية. ضيف أول خدمة وسعرها المبدئي.</p>
+      ) : null}
+      <ul className="space-y-3">
+        {prices.map((item) => (
+          <li key={item.id} className="flex items-center gap-3 rounded-xl border border-line bg-bg-elev p-3">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">{item.label}</p>
+              <p className="text-sm tabular-nums">تبدأ من {formatMoney(item.minPrice)}</p>
+            </div>
+            <Button variant="danger" disabled={busy} onClick={() => void onChange(async () => { await deleteShopPrice({ data: item.id }); })}>
               حذف
             </Button>
           </li>

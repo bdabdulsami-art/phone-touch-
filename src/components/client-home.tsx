@@ -14,6 +14,8 @@ import {
   type Shop,
 } from "@/lib/domain";
 
+const SPECIALTIES = ["آيفون", "سامسونج", "شاومي", "لابتوب"] as const;
+
 export function ClientHome() {
   const [shops, setShops] = useState<Shop[] | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
@@ -21,6 +23,7 @@ export function ClientHome() {
   const [q, setQ] = useState("");
   const [area, setArea] = useState(AREAS[0].name);
   const [minRating, setMinRating] = useState(0);
+  const [specialty, setSpecialty] = useState<string | null>(null);
   const [sort, setSort] = useState<"near" | "rating">("near");
   const [origin, setOrigin] = useState<{ lat: number; lng: number } | null>(null);
   const [geoNote, setGeoNote] = useState("");
@@ -77,6 +80,14 @@ export function ClientHome() {
       // فلتر التقييم: المحل الجديد اللي لسه مفيش تقييمات (reviewCount = 0)
       // ما يتخفيش بفلتر "4.5 وأكثر" — تقييم null معناه "لسه جديد" مش "صفر".
       .filter((s) => (minRating ? s.reviewCount === 0 || (s.rating ?? 0) >= minRating : true))
+      // فلتر التخصص: بيشتغل بس لما شريحة تخصص تكون مفعّلة. المحل اللي
+      // مفيش تخصصات متسجلة ليه (specialties فاضية) بيظهر عادي طول ما
+      // مفيش شريحة مفعّلة، وبيتخفي بس لو المستخدم اختار تخصص معين.
+      .filter((s) =>
+        specialty
+          ? s.specialties.some((item) => normalizeArabic(item) === normalizeArabic(specialty))
+          : true,
+      )
       // البحث: اسم المحل أو اسم أي إكسسوار من منتجاته.
       .filter((s) =>
         needle
@@ -95,7 +106,7 @@ export function ClientHome() {
         if (b.km == null) return -1;
         return a.km - b.km;
       });
-  }, [shops, products, area, minRating, q, sort, origin]);
+  }, [shops, products, area, minRating, specialty, q, sort, origin]);
 
   // فلتر التقييم يظهر بس لما يكون فيه محل واحد على الأقل ليه تقييم حقيقي
   // (reviewCount > 0). طول ما كل المحلات جديدة من غير تقييمات، الزر بيبان
@@ -123,6 +134,15 @@ export function ClientHome() {
       <div>
         <h1 className="text-2xl font-semibold leading-tight">أقرب محل يصلح موبايلك</h1>
         <p className="mt-1 text-sm text-muted">خصم الصيانة مكتوب قبل الطلب، والدليفري ٢٠ جنيه لو مش هتروح بنفسك.</p>
+        <p className="mt-1 text-sm text-muted">
+          لمسة بتوصّلك لأقرب محل صيانة، بخصم واضح قبل الطلب، وتتبع طلبك لحد ما جهازك يرجع.
+        </p>
+        <Link
+          to="/register"
+          className="mt-3 inline-flex h-10 items-center rounded-md bg-pine px-4 text-sm font-medium text-pine-ink"
+        >
+          سجّل محلك في دقيقة
+        </Link>
       </div>
 
       <div className="flex h-11 items-center gap-2 rounded-md border border-line bg-bg-elev px-3">
@@ -180,6 +200,15 @@ export function ClientHome() {
             </FilterChip>
           </>
         ) : null}
+        {SPECIALTIES.map((name) => (
+          <FilterChip
+            key={name}
+            active={specialty === name}
+            onClick={() => setSpecialty(specialty === name ? null : name)}
+          >
+            {name}
+          </FilterChip>
+        ))}
         <span aria-hidden className="w-1 shrink-0" />
       </div>
 

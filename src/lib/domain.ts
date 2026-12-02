@@ -2,6 +2,17 @@ export const DELIVERY_FEE = 20;
 
 export const DISCOUNTS = [10, 15, 20, 25] as const;
 
+/** التخصصات المسموحة للمحل — نفس القائمة في كل مكان (فلتر الصفحة
+ *  الرئيسية، checkboxes في حساب المحل، والتحقق في الخادم). */
+export const SPECIALTIES = ["آيفون", "سامسونج", "شاومي", "لابتوب"] as const;
+
+/** سعر استرشادي واحد للمحل: اسم الخدمة + السعر اللي بتبدأ منه. */
+export type ShopPrice = {
+  id: number;
+  label: string;
+  minPrice: number;
+};
+
 export const AREAS = [
   { id: "asyut", name: "أسيوط", lat: 27.1809, lng: 31.1837 },
 ] as const;
@@ -43,6 +54,10 @@ export type Shop = {
   located: boolean;
   isDemo: boolean;
   about: string;
+  specialties: string[];
+  workingHours: string | null;
+  workPhotos: string[];
+  warrantyDays: number | null;
   rating: number | null;
   reviewCount: number;
   imageUrl: string | null;
@@ -80,6 +95,10 @@ export type Profile = {
     phone: string;
     discount: number;
     about: string;
+    specialties: string[];
+    workingHours: string | null;
+    workPhotos: string[];
+    warrantyDays: number | null;
     merchantStatus: MerchantStatus;
     dues: number | null;
     imageUrl: string | null;
@@ -120,6 +139,7 @@ export type OrderView = {
   shopAddress: string | null;
   shopPhone: string | null;
   shopImageUrl: string | null;
+  warrantyDays: number | null;
   shopPublic: boolean;
   ownedShop: boolean;
   review: null | { stars: number; comment: string };
@@ -327,6 +347,11 @@ export function parseImageList(value: unknown, ok: (url: string) => boolean): st
   } catch {
     return [];
   }
+}
+
+/** فكّ JSON لقائمة صور شغل المحل؛ روابط Blob صالحة بس. */
+export function parseWorkPhotos(value: unknown): string[] {
+  return parseImageList(value, (u) => safeShopImage(u) != null);
 }
 
 export function errMsg(e: unknown) {

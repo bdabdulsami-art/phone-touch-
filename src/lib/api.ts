@@ -12,7 +12,9 @@ import {
   merchantStatusOf,
   num,
   parseImageList,
+  parseWorkPhotos,
   safeShopImage,
+  SPECIALTIES,
   techMoves,
   type MerchantStatus,
   type OrderKind,
@@ -165,6 +167,49 @@ function discountOf(v: unknown) {
   return n;
 }
 
+/** مدة الضمان بالأيام: اختياري؛ فاضي = null (من غير ضمان معلن). */
+function warrantyOf(v: unknown): number | null {
+  if (v == null || v === "") return null;
+  const n = Math.round(num(v));
+  if (!Number.isInteger(n) || n < 1 || n > 365) throw new Error("اكتب عدد أيام الضمان من ١ لـ ٣٦٥.");
+  return n;
+}
+
+/** مواعيد العمل: نص حر، فاضي = null. */
+function workingHoursOf(v: unknown): string | null {
+  const s = text(v, 120);
+  return s ? s : null;
+}
+
+/**
+ * التخصصات للكتابة: من القائمة الثابتة بس، وبترجع JSON أو null.
+ * الاسم مختلف عن specialtiesOf (قارئ القراءة اللي ضافه patch 05) عشان
+ * مفيش إعادة تعريف — دي للكتابة ودي للقراءة.
+ */
+function specialtiesJsonOf(v: unknown): string | null {
+  if (v == null) return null;
+  if (!Array.isArray(v)) throw new Error("التخصصات غير مقبولة");
+  const kept = [
+    ...new Set(
+      v.filter(
+        (item): item is string =>
+          typeof item === "string" && (SPECIALTIES as readonly string[]).includes(item),
+      ),
+    ),
+  ];
+  return kept.length ? JSON.stringify(kept) : null;
+}
+
+/** صور شغل المحل للكتابة: روابط Blob صالحة بس، حد أقصى ٤، فاضية = null. */
+function workPhotosOf(v: unknown): string | null {
+  if (v == null) return null;
+  if (!Array.isArray(v)) throw new Error("صور الشغل غير مقبولة");
+  const kept = v
+    .filter((item): item is string => typeof item === "string" && safeShopImage(item) != null)
+    .slice(0, 4);
+  return kept.length ? JSON.stringify(kept) : null;
+}
+
 function coordOf(v: unknown, kind: "lat" | "lng") {
   const n = typeof v === "number" ? v : Number(v);
   if (!Number.isFinite(n)) throw new Error("حدد الموقع على الخريطة");
@@ -213,10 +258,27 @@ export type ShopSql = {
   location_set: boolean;
   is_demo: boolean;
   about: string;
+  specialties: string | null;
+  warranty_days: number | string | null;
+  working_hours: string | null;
+  work_photos: string | null;
   review_count: number | string;
   rating: number | string | null;
   image_url: string | null;
 };
+
+/** تخصصات المحل: عمود `specialties` نص JSON زي ["آيفون","سامسونج"].
+ *  فاضي / مش موجود / مش JSON سليم / مش مصفوفة → مفيش تخصصات (مش خطأ). */
+function specialtiesOf(value: unknown): string[] {
+  if (typeof value !== "string" || !value.trim()) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  } catch {
+    return [];
+  }
+}
 
 export function mapShop(row: ShopSql): Shop {
   const reviewCount = num(row.review_count);
@@ -233,6 +295,10 @@ export function mapShop(row: ShopSql): Shop {
     located,
     isDemo: Boolean(row.is_demo),
     about: row.about,
+    specialties: specialtiesOf(row.specialties),
+    workingHours: row.working_hours ?? null,
+    workPhotos: parseWorkPhotos(row.work_photos),
+    warrantyDays: row.warranty_days == null ? null : num(row.warranty_days),
     reviewCount,
     rating: reviewCount === 0 || row.rating == null ? null : num(row.rating),
     imageUrl: safeShopImage(row.image_url),
@@ -293,6 +359,7 @@ type OrderSql = {
   shop_address: string | null;
   shop_phone: string | null;
   shop_image_url: string | null;
+  warranty_days: number | string | null;
   merchant_status: string | null;
   owner_user_id: string | null;
   review_stars: number | null;
@@ -344,6 +411,7 @@ function mapOrder(row: OrderSql, userId: string, withImage: boolean): OrderView 
     shopAddress: showShop ? row.shop_address : null,
     shopPhone: showShop ? row.shop_phone : null,
     shopImageUrl: showShop ? safeShopImage(row.shop_image_url) : null,
+    warrantyDays: row.warranty_days == null ? null : num(row.warranty_days),
     shopPublic: showShop,
     ownedShop,
     review:
@@ -375,11 +443,16 @@ export const getProfile = createServerFn({ method: "GET" })
       shop_lat: number | null;
       shop_lng: number | null;
       location_set: boolean | null;
+      warranty_days: number | null;
+      working_hours: string | null;
+      work_photos: string | null;
+      specialties: string | null;
     }>`
       select p.name, p.phone, p.address, p.area, p.role,
         s.id as shop_id, s.shop_name, s.area as shop_area, s.address as shop_address,
         s.phone as shop_phone, s.discount_percentage, s.about as shop_about,
-        s.merchant_status, s.image_url, s.lat as shop_lat, s.lng as shop_lng, s.location_set
+        s.merchant_status, s.image_url, s.lat as shop_lat, s.lng as shop_lng, s.location_set,
+        s.warranty_days, s.working_hours, s.work_photos, s.specialties
       from profiles p
       left join shops s on s.owner_user_id = p.user_id
       where p.user_id = ${context.userId}
@@ -404,6 +477,10 @@ export const getProfile = createServerFn({ method: "GET" })
             phone: row.shop_phone ?? "",
             discount: num(row.discount_percentage),
             about: row.shop_about ?? "",
+            specialties: specialtiesOf(row.specialties),
+            workingHours: row.working_hours ?? null,
+            workPhotos: parseWorkPhotos(row.work_photos),
+            warrantyDays: row.warranty_days == null ? null : num(row.warranty_days),
             merchantStatus,
             dues: gate?.dues ?? null,
             imageUrl: safeShopImage(row.image_url),
@@ -488,6 +565,10 @@ export const saveShop = createServerFn({ method: "POST" })
       area: areaOf(body.area, true),
       discount: discountOf(body.discount ?? 15),
       inviteCode: text(body.inviteCode, 64),
+      warrantyDays: warrantyOf(body.warrantyDays),
+      workingHours: workingHoursOf(body.workingHours),
+      specialties: specialtiesJsonOf(body.specialties),
+      workPhotos: workPhotosOf(body.workPhotos),
     };
   })
   .middleware([authMiddleware])
@@ -501,7 +582,9 @@ export const saveShop = createServerFn({ method: "POST" })
       await sql`
         update shops
         set shop_name = ${data.shopName}, area = ${data.area.name}, address = ${data.address},
-            phone = ${data.phone}
+            phone = ${data.phone}, warranty_days = ${data.warrantyDays},
+            working_hours = ${data.workingHours}, specialties = ${data.specialties},
+            work_photos = ${data.workPhotos}
         where owner_user_id = ${context.userId}
       `;
     } else {
@@ -558,7 +641,8 @@ export const getCatalog = createServerFn({ method: "GET" })
     await syncPublicMerchants(sql);
     const shops = await sql<ShopSql>`
       select s.id, s.shop_name, s.area, s.address, s.phone, s.discount_percentage,
-        s.lat, s.lng, s.location_set, s.is_demo, s.about, s.image_url,
+        s.lat, s.lng, s.location_set, s.is_demo, s.about, s.specialties,
+        s.warranty_days, s.working_hours, s.work_photos, s.image_url,
         count(r.id)::int as review_count,
         case when count(r.id) = 0 then null
              else round(avg(r.stars)::numeric, 1)::float8 end as rating
@@ -590,7 +674,8 @@ export const getShop = createServerFn({ method: "GET" })
     await syncPublicMerchants(sql);
     const shops = await sql<ShopSql>`
       select s.id, s.shop_name, s.area, s.address, s.phone, s.discount_percentage,
-        s.lat, s.lng, s.location_set, s.is_demo, s.about, s.image_url,
+        s.lat, s.lng, s.location_set, s.is_demo, s.about, s.specialties,
+        s.warranty_days, s.working_hours, s.work_photos, s.image_url,
         count(r.id)::int as review_count,
         case when count(r.id) = 0 then null
              else round(avg(r.stars)::numeric, 1)::float8 end as rating
@@ -736,7 +821,7 @@ async function loadOrder(orderId: number, userId: string, withImage: boolean) {
   const sql = await getSql();
   await purgeExpiredClientPins(sql);
   const rows = await sql<OrderSql>`
-    select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage,
+    select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage, s.warranty_days,
       o.kind, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
       o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
       o.device_image, o.device_images, o.repair_images, o.device_brand, o.device_model,
@@ -915,7 +1000,6 @@ export const addReview = createServerFn({ method: "POST" })
     const stars = num(body.stars);
     const comment = text(body.comment, 280);
     if (!Number.isInteger(orderId) || stars < 1 || stars > 5) throw new Error("التقييم من ١ لـ ٥");
-    if (comment.length < 4) throw new Error("اكتب رأيك في جملة");
     return { orderId, stars, comment };
   })
   .middleware([authMiddleware])
@@ -1079,6 +1163,35 @@ export const uploadRepairImage = createServerFn({ method: "POST" })
     if (!mime) throw new Error("الصور المسموحة JPG أو PNG أو WebP فقط");
     const { storeRepairImage } = await import("@/lib/blob.server");
     const url = await storeRepairImage(bytes, mime, data.orderId);
+    const saved = safeShopImage(url);
+    if (!saved) throw new Error("تعذر حفظ الصورة");
+    return { imageUrl: saved };
+  });
+
+/**
+ * رفع صورة من شغل المحل (item 10b): صاحب المحل بس، والمحل لازم يكون
+ * مفتوح (active). نفس مسار صورة المحل: ضغط على الجهاز (compressShopPhoto)،
+ * تخزين في Vercel Blob (storeWorkPhoto)، والرابط بس اللي بيرجع للعميل.
+ * الدالة دي بترفع بس — الحفظ في shops.work_photos بيتم مع حفظ بيانات
+ * المحل (saveShop)، زي ما RepairPhotosPicker بيجمع الروابط الأول.
+ */
+export const uploadWorkPhoto = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const body = asRecord(input);
+    return { data: shopImagePayload(body.data) };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    const gate = await ownerGate(sql, context.userId);
+    if (!gate) throw new Error("افتح المحل الأول");
+    assertShopOpen(gate);
+    const bytes = Buffer.from(data.data, "base64");
+    if (bytes.length < 32 || bytes.length > SHOP_IMAGE_MAX) throw new Error("الصورة لازم تكون أصغر من ٥ ميجا");
+    const mime = sniffImage(bytes);
+    if (!mime) throw new Error("الصور المسموحة JPG أو PNG أو WebP فقط");
+    const { storeWorkPhoto } = await import("@/lib/blob.server");
+    const url = await storeWorkPhoto(bytes, mime, gate.id);
     const saved = safeShopImage(url);
     if (!saved) throw new Error("تعذر حفظ الصورة");
     return { imageUrl: saved };

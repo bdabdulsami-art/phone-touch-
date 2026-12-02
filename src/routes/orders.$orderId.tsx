@@ -14,6 +14,7 @@ import {
   flowOf,
   formatMoney,
   formatWhen,
+  phoneOk,
   statusLabel,
   techMoves,
   type OrderView,
@@ -61,6 +62,9 @@ function ShopFacts({ order }: { order: OrderView }) {
           : "استلام من المحل"}
         {priceLine(order)}
       </p>
+      {order.warrantyDays != null ? (
+        <p className="text-sm">ضمان {order.warrantyDays} يوم من المحل</p>
+      ) : null}
       {order.kind === "repair" ? (
         <p className="text-sm">العطل: {order.problem}</p>
       ) : (
@@ -227,6 +231,13 @@ function TrackBody() {
   const shopOpen = !order.ownedShop || profile.shop?.merchantStatus === "active";
   const canDrive = (order.ownedShop && shopOpen) || (order.isDemo && !order.ownedShop);
   const isClient = !order.ownedShop || profile.shop?.id !== order.shopId;
+  // واتساب المحل: رقم المحل بصيغة دولية + رسالة جاهزة برقم الطلب.
+  // مفيش إرسال تلقائي من الخادم — العميل هو اللي بيدوس ويبعت الرسالة.
+  const shopWa = order.shopPhone ? phoneOk(order.shopPhone) : null;
+  const waMessage =
+    order.kind === "accessory"
+      ? `السلام عليكم، أنا عميل لمسة. طلب رقم #${order.id} (${order.productName ?? "إكسسوار"}) من محل ${order.shopName} لسه قيد المراجعة، ممكن تأكيد الاستلام؟`
+      : `السلام عليكم، أنا عميل لمسة. طلب صيانة رقم #${order.id} (${deviceLabel(order)}) من محل ${order.shopName} لسه قيد المراجعة، ممكن تأكيد الاستلام؟`;
 
   return (
     <div className="rise space-y-5">
@@ -314,7 +325,13 @@ function TrackBody() {
             <Button disabled={busy} onClick={() => void decide(true)}>
               موافق، ابدأ الإصلاح
             </Button>
-            <Button variant="danger" disabled={busy} onClick={() => void decide(false)}>
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm("متأكد إنك عاوز تلغي الطلب؟")) void decide(false);
+              }}
+            >
               رفض السعر وإلغاء الطلب
             </Button>
           </div>
@@ -363,6 +380,20 @@ function TrackBody() {
           ) : null}
         </section>
       ) : null}
+      {isClient && order.status === "pending" && shopWa ? (
+        <section className="space-y-2 rounded-xl border border-line bg-bg-elev p-4">
+          <h2 className="font-semibold">بلّغ المحل</h2>
+          <p className="text-sm text-muted">الطلب لسه قيد المراجعة. تقدر تنبّه المحل على واتساب برسالة جاهزة فيها رقم الطلب.</p>
+          <a
+            href={`https://wa.me/20${shopWa.slice(1)}?text=${encodeURIComponent(waMessage)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-11 items-center justify-center rounded-md bg-pine px-4 text-sm font-medium text-pine-ink"
+          >
+            بلّغ المحل على واتساب
+          </a>
+        </section>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         {canDrive && (order.ownedShop || order.isDemo)
           ? moves
@@ -374,7 +405,13 @@ function TrackBody() {
               ))
           : null}
         {isClient && order.status === "pending" ? (
-          <Button variant="danger" disabled={busy} onClick={() => void act("cancelled")}>
+          <Button
+            variant="danger"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm("متأكد إنك عاوز تلغي الطلب؟")) void act("cancelled");
+            }}
+          >
             إلغاء الطلب
           </Button>
         ) : null}
@@ -412,6 +449,7 @@ function TrackBody() {
             onChange={(e) => setComment(e.target.value)}
             placeholder={order.kind === "accessory" ? "إيه رأيك في المنتج والتوصيل؟" : "إيه اللي حصل بعد الإصلاح؟"}
           />
+          <p className="text-xs text-muted">التعليق اختياري — النجوم كفاية لو حابب.</p>
           <Button type="submit" disabled={busy}>
             إرسال التقييم
           </Button>
