@@ -42,10 +42,9 @@ export function PinMap({
       if (cancel || mapRef.current) return;
       const start = posRef.current;
       const map = L.map(node, { zoomControl: true }).setView([start.lat, start.lng], 15);
-      const layer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+      const layer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
         maxZoom: 19,
-        subdomains: "abcd",
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+        attribution: "Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS user community",
       });
       layer.on("tileerror", () => {
         tileErrors += 1;
@@ -123,7 +122,7 @@ export function PinMap({
             </button>
           </div>
         </div>
-        <p className="text-xs text-muted">الخريطة © مساهمو OpenStreetMap وCARTO</p>
+        <p className="text-xs text-muted">الخريطة © Esri ومساهمو OpenStreetMap</p>
       </div>
     );
   }
@@ -136,7 +135,7 @@ export function PinMap({
         style={{ height: "14rem" }}
         className="h-56 w-full overflow-hidden rounded-xl border border-line"
       />
-      <p className="text-xs text-muted">الخريطة © مساهمو OpenStreetMap وCARTO</p>
+      <p className="text-xs text-muted">الخريطة © Esri ومساهمو OpenStreetMap</p>
     </div>
   );
 }
