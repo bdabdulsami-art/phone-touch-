@@ -133,17 +133,8 @@ export function LegalLinks({ tone = "muted" }: { tone?: "muted" | "on-pine" }) {
       <Link to="/about" className="underline">
         عن لمسة
       </Link>
-      <Link to="/faq" className="underline">
-        الأسئلة الشائعة
-      </Link>
-      <Link to="/contact" className="underline">
-        تواصل معنا
-      </Link>
-      <Link to="/privacy" className="underline">
-        سياسة الخصوصية
-      </Link>
-      <Link to="/terms" className="underline">
-        الشروط
+      <Link to="/support" className="underline">
+        الدعم والمساعدة
       </Link>
     </p>
   );

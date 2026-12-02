@@ -42,10 +42,10 @@ export function PinMap({
       if (cancel || mapRef.current) return;
       const start = posRef.current;
       const map = L.map(node, { zoomControl: true }).setView([start.lat, start.lng], 15);
-      const layer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      const layer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
         maxZoom: 19,
-        subdomains: "abc",
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        subdomains: "abcd",
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
       });
       layer.on("tileerror", () => {
         tileErrors += 1;
@@ -58,9 +58,10 @@ export function PinMap({
       const marker = L.marker([start.lat, start.lng], {
         draggable,
         icon: L.divIcon({
-          className: "lamsa-pin",
-          iconSize: [22, 22],
-          iconAnchor: [11, 22],
+          className: "lamsa-pin-icon",
+          html: '<svg width="30" height="42" viewBox="0 0 30 42" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M15 0C6.716 0 0 6.716 0 15c0 11.25 15 27 15 27s15-15.75 15-27C30 6.716 23.284 0 15 0Z" fill="#1f4d3a" stroke="#fbfaf6" stroke-width="2"/><circle cx="15" cy="15" r="6" fill="#fbfaf6"/></svg>',
+          iconSize: [30, 42],
+          iconAnchor: [15, 42],
         }),
       }).addTo(map);
       marker.on("dragend", () => {
@@ -122,7 +123,7 @@ export function PinMap({
             </button>
           </div>
         </div>
-        <p className="text-xs text-muted">الخريطة © مساهمو OpenStreetMap</p>
+        <p className="text-xs text-muted">الخريطة © مساهمو OpenStreetMap وCARTO</p>
       </div>
     );
   }
@@ -135,7 +136,7 @@ export function PinMap({
         style={{ height: "14rem" }}
         className="h-56 w-full overflow-hidden rounded-xl border border-line"
       />
-      <p className="text-xs text-muted">الخريطة © مساهمو OpenStreetMap</p>
+      <p className="text-xs text-muted">الخريطة © مساهمو OpenStreetMap وCARTO</p>
     </div>
   );
 }
@@ -150,5 +151,20 @@ export function DirectionsLink({ lat, lng }: { lat: number; lng: number }) {
     >
       اتجاهات
     </a>
+  );
+}
+
+// خريطة جوجل للعرض فقط (صفحة المحل) — تضمين مجاني من غير مفتاح API ولا فوترة.
+// التضمين مبيسمحش بتحديد دبوس، فصفحة الحساب بتفضل على Leaflet (PinMap).
+export function GoogleMapEmbed({ lat, lng, title }: { lat: number; lng: number; title?: string }) {
+  return (
+    <iframe
+      title={title ?? "خريطة جوجل"}
+      src={`https://maps.google.com/maps?q=${lat},${lng}&z=15&output=embed`}
+      className="h-56 w-full overflow-hidden rounded-xl border border-line"
+      style={{ height: "14rem" }}
+      loading="lazy"
+      referrerPolicy="no-referrer-when-downgrade"
+    />
   );
 }

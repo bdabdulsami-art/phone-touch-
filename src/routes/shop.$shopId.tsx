@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { getShop } from "@/lib/api";
 import { Shell } from "@/components/phone";
 import { Discount, PhoneActions, ShopPhoto, Stars } from "@/components/ui";
-import { DirectionsLink, PinMap } from "@/components/pin-map";
+import { DirectionsLink, GoogleMapEmbed } from "@/components/pin-map";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { safeNext } from "@/lib/return-path";
 import { errMsg, formatMoney, formatWhen, type Product, type Review, type Shop } from "@/lib/domain";
@@ -62,7 +62,7 @@ function ShopBody() {
         <p className="text-sm">{shop.address}</p>
         {shop.located ? (
           <div className="space-y-2">
-            <PinMap lat={shop.lat} lng={shop.lng} />
+            <GoogleMapEmbed lat={shop.lat} lng={shop.lng} title={`خريطة ${shop.shopName}`} />
             <DirectionsLink lat={shop.lat} lng={shop.lng} />
           </div>
         ) : (

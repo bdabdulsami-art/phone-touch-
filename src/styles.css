@@ -69,12 +69,12 @@
   font-family: inherit;
 }
 
-.leaflet-div-icon.lamsa-pin {
-  background: #1f4d3a;
-  border: 2px solid #fbfaf6;
-  border-radius: 999px 999px 999px 0;
-  transform: rotate(-45deg);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+/* الدبوس الأخضر بقى SVG جوه الـ divIcon نفسه (في pin-map.tsx)، فالقاعدة
+   القديمة (خلفية خضرا + تدوير) مبقتش مستخدمة واتشالت. القاعدة دي بس
+   بتلغي صندوق Leaflet الأبيض الافتراضي حوالين الـ SVG عشان الدبوس يبان نضيف. */
+.leaflet-div-icon.lamsa-pin-icon {
+  background: transparent;
+  border: 0;
 }
 
 
