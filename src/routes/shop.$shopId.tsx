@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, MapPin } from "lucide-react";
 import { getShop } from "@/lib/api";
 import { Shell } from "@/components/phone";
 import { Discount, PhoneActions, ShopPhoto, Stars } from "@/components/ui";
@@ -25,6 +25,7 @@ function ShopBody() {
   const [products, setProducts] = useState<Product[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [error, setError] = useState("");
+  const [mapShown, setMapShown] = useState(true);
 
   useEffect(() => {
     let cancel = false;
@@ -62,7 +63,17 @@ function ShopBody() {
         <p className="text-sm">{shop.address}</p>
         {shop.located ? (
           <div className="space-y-2">
-            <GoogleMapEmbed lat={shop.lat} lng={shop.lng} title={`خريطة ${shop.shopName}`} />
+            <button
+              type="button"
+              onClick={() => setMapShown((v) => !v)}
+              className="inline-flex items-center gap-1 text-sm font-medium text-pine"
+            >
+              <MapPin className="size-4" strokeWidth={1.75} />
+              {mapShown ? "إخفاء الخريطة" : "إظهار الخريطة"}
+            </button>
+            {mapShown ? (
+              <GoogleMapEmbed lat={shop.lat} lng={shop.lng} title={`خريطة ${shop.shopName}`} />
+            ) : null}
             <DirectionsLink lat={shop.lat} lng={shop.lng} />
           </div>
         ) : (

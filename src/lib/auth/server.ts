@@ -35,6 +35,7 @@ import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { getCookie } from "@tanstack/react-start/server";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
+import nodemailer from "nodemailer";
 import { ensureDbReady, getPglite } from "../db";
 import { emailAndPasswordEnabled } from "./email-password";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
@@ -172,6 +173,57 @@ const grokOAuthPlugin = authConfigured
     })
   : null;
 
+// Password-reset email — Gmail SMTP (nodemailer).
+//
+// Added 2026-12-02 with the user's explicit authorization, as a surgical
+// exception to this file's "do not edit server.ts" rule: the forgot-password
+// page is complete, but Better Auth cannot send the reset email without a
+// `sendResetPassword` handler, and the app had no mail sender at all.
+//
+// Env vars (server-only; set Sensitive in Vercel, never in code or chat):
+//   GMAIL_USER — the Gmail address the reset email is sent FROM
+//     (abdelsamie963@gmail.com, the public support address).
+//   GMAIL_APP_PASSWORD — a 16-character Gmail app password for that account
+//     (the account needs 2-Step Verification for app passwords to exist).
+// If either is missing, the handler logs server-side and throws a generic
+// error: Better Auth returns the request as failed and the forgot-password
+// page shows its existing contact-team fallback. No error detail (and no
+// credential) ever reaches the client.
+const gmailUser = env("GMAIL_USER");
+const gmailAppPassword = env("GMAIL_APP_PASSWORD");
+
+const resetMailTransport =
+  gmailUser && gmailAppPassword
+    ? nodemailer.createTransport({
+        host: "smtp.gmail.com",
+        port: 465,
+        secure: true,
+        auth: { user: gmailUser, pass: gmailAppPassword },
+      })
+    : null;
+
+/** Better Auth `sendResetPassword` handler: emails the reset link. */
+async function sendPasswordResetEmail({
+  user,
+  url,
+}: {
+  user: { email: string; name?: string | null };
+  url: string;
+  token: string;
+}): Promise<void> {
+  if (!resetMailTransport || !gmailUser) {
+    console.error("[auth] password-reset email not configured: GMAIL_USER/GMAIL_APP_PASSWORD missing");
+    throw new Error("Password-reset email is not configured");
+  }
+  await resetMailTransport.sendMail({
+    from: `"لمسة — Phone Touch" <${gmailUser}>`,
+    to: user.email,
+    subject: "إعادة تعيين كلمة السر — لمسة",
+    text: `طلبت إعادة تعيين كلمة السر لحسابك في لمسة.\n\nافتح الرابط ده من نفس المتصفح واكتب كلمة سر جديدة:\n${url}\n\nلو ما طلبتش ده، تجاهل الرسالة دي — كلمة السر الحالية هتفضل زي ما هي.`,
+    html: `<p dir="rtl">طلبت إعادة تعيين كلمة السر لحسابك في لمسة.</p><p dir="rtl"><a href="${url}">اضغط هنا لتعيين كلمة سر جديدة</a></p><p dir="rtl">لو ما طلبتش ده، تجاهل الرسالة دي — كلمة السر الحالية هتفضل زي ما هي.</p>`,
+  });
+}
+
 export const auth = betterAuth({
   baseURL,
   // Deployed apps inject BETTER_AUTH_SECRET. Preview: process-stable secret on
@@ -211,7 +263,14 @@ export const auth = betterAuth({
   session: { cookieCache: { enabled: true, maxAge: 300 } },
 
   // Local email/password — toggled only via `./email-password` (not a plugin).
-  ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),
+  ...(emailAndPasswordEnabled
+    ? {
+        emailAndPassword: {
+          enabled: true,
+          sendResetPassword: sendPasswordResetEmail,
+        },
+      }
+    : {}),
 
   // Sensitive routes default to 3 requests / 10s. On Vercel that window is
   // per warm instance, and a missing client IP collapses every visitor into
