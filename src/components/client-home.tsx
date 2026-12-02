@@ -137,12 +137,6 @@ export function ClientHome() {
         <p className="mt-1 text-sm text-muted">
           لمسة بتوصّلك لأقرب محل صيانة، بخصم واضح قبل الطلب، وتتبع طلبك لحد ما جهازك يرجع.
         </p>
-        <Link
-          to="/register"
-          className="mt-3 inline-flex h-10 items-center rounded-md bg-pine px-4 text-sm font-medium text-pine-ink"
-        >
-          سجّل محلك في دقيقة
-        </Link>
       </div>
 
       <div className="flex h-11 items-center gap-2 rounded-md border border-line bg-bg-elev px-3">
