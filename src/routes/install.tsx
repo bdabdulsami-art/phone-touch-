@@ -148,12 +148,13 @@ function InstallPage() {
           <p className="text-center text-sm text-muted">جارٍ التثبيت... ثواني</p>
         ) : ready ? (
           <div className="space-y-3">
+            <InstallSteps />
             <div className="rounded-md border border-line bg-bg-elev p-4 text-sm leading-7">
               <p className="font-medium">المتصفح مش مطلّع زر التثبيت التلقائي دلوقتي.</p>
               <p className="mt-1 text-muted">
                 ده بيحصل لو التطبيق مثبّت أصلًا، أو المتصفح لسه ما اعتبرش الموقع قابل
                 للتثبيت. جرّب تحديث الصفحة بعد ما تتصفح شوية، أو ثبّته يدويًا من
-                الخطوات تحت.
+                الخطوات اللي فوق.
               </p>
               <button
                 type="button"
@@ -163,7 +164,6 @@ function InstallPage() {
                 تحديث الصفحة والمحاولة تاني
               </button>
             </div>
-            <InstallSteps />
           </div>
         ) : (
           <div className="h-14" />
@@ -203,19 +203,45 @@ function InstallPage() {
 function InstallSteps() {
   return (
     <div className="space-y-3">
-      <section className="space-y-3 rounded-lg border border-line bg-bg-elev p-4">
-        <h2 className="text-base font-semibold">على أندرويد</h2>
-        <ol className="space-y-2 text-sm leading-6 text-ink">
-          <li>1. من Chrome اضغط ⋮</li>
-          <li>2. اختار «تثبيت التطبيق».</li>
+      <h2 className="text-lg font-semibold">ثبّت يدويًا في دقيقة</h2>
+      <section className="space-y-4 rounded-lg border border-line bg-bg-elev p-4">
+        <h3 className="text-base font-semibold">على أندرويد</h3>
+        <ol className="space-y-3">
+          <li className="flex items-start gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pine text-base font-semibold text-pine-ink">
+              1
+            </span>
+            <p className="pt-1 text-base leading-6">من Chrome اضغط ⋮ (الثلاث نقاط فوق).</p>
+          </li>
+          <li className="flex items-start gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pine text-base font-semibold text-pine-ink">
+              2
+            </span>
+            <p className="pt-1 text-base leading-6">اختار «تثبيت التطبيق».</p>
+          </li>
         </ol>
       </section>
-      <section className="space-y-3 rounded-lg border border-line bg-bg-elev p-4">
-        <h2 className="text-base font-semibold">على الآيفون</h2>
-        <ol className="space-y-2 text-sm leading-6 text-ink">
-          <li>1. افتح الصفحة في Safari.</li>
-          <li>2. اضغط زر المشاركة.</li>
-          <li>3. اختار «إضافة إلى الشاشة الرئيسية».</li>
+      <section className="space-y-4 rounded-lg border border-line bg-bg-elev p-4">
+        <h3 className="text-base font-semibold">على الآيفون</h3>
+        <ol className="space-y-3">
+          <li className="flex items-start gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pine text-base font-semibold text-pine-ink">
+              1
+            </span>
+            <p className="pt-1 text-base leading-6">افتح الصفحة في Safari.</p>
+          </li>
+          <li className="flex items-start gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pine text-base font-semibold text-pine-ink">
+              2
+            </span>
+            <p className="pt-1 text-base leading-6">اضغط زر المشاركة.</p>
+          </li>
+          <li className="flex items-start gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pine text-base font-semibold text-pine-ink">
+              3
+            </span>
+            <p className="pt-1 text-base leading-6">اختار «إضافة إلى الشاشة الرئيسية».</p>
+          </li>
         </ol>
       </section>
     </div>

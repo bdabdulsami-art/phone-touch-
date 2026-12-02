@@ -97,6 +97,12 @@ export function ClientHome() {
       });
   }, [shops, products, area, minRating, q, sort, origin]);
 
+  // فلتر التقييم يظهر بس لما يكون فيه محل واحد على الأقل ليه تقييم حقيقي
+  // (reviewCount > 0). طول ما كل المحلات جديدة من غير تقييمات، الزر بيبان
+  // مفعّل والمحلات كلها ظاهرة، فشكله بايظ — مع إن قاعدة الفلتر نفسها
+  // متغيرتش: المحل الجديد مش بيتخفي أبدًا بفلتر التقييم.
+  const hasRatedShop = (shops ?? []).some((s) => s.reviewCount > 0);
+
   function locate() {
     if (!navigator.geolocation) {
       setGeoNote("الموقع مش متاح من المتصفح");
@@ -164,12 +170,16 @@ export function ClientHome() {
             {item.name}
           </FilterChip>
         ))}
-        <FilterChip active={minRating === 4} onClick={() => setMinRating(minRating === 4 ? 0 : 4)}>
-          ٤ نجوم وأكثر
-        </FilterChip>
-        <FilterChip active={minRating === 4.5} onClick={() => setMinRating(minRating === 4.5 ? 0 : 4.5)}>
-          ٤٫٥ وأكثر
-        </FilterChip>
+        {hasRatedShop ? (
+          <>
+            <FilterChip active={minRating === 4} onClick={() => setMinRating(minRating === 4 ? 0 : 4)}>
+              ٤ نجوم وأكثر
+            </FilterChip>
+            <FilterChip active={minRating === 4.5} onClick={() => setMinRating(minRating === 4.5 ? 0 : 4.5)}>
+              ٤٫٥ وأكثر
+            </FilterChip>
+          </>
+        ) : null}
         <span aria-hidden className="w-1 shrink-0" />
       </div>
 
