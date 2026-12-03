@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { Link } from "@tanstack/react-router";
 import { Star } from "lucide-react";
@@ -185,5 +186,58 @@ export function Boot() {
         <p className="mt-1 text-sm text-[#F1EFE9]/80">Phone Touch</p>
       </div>
     </main>
+  );
+}
+
+/** حوار تأكيد داخل التطبيق بدل حوار المتصفح الأصلي — طبقة ثابتة فوق الصفحة تمنع
+    التفاعل مع اللي وراها، وبتتقفل من زر التراجع أو الضغط برّه الحوار أو زر Escape
+    من غير ما تمس أي بيانات. زر التأكيد أخضر غامق (primary) وزر التراجع محايد. */
+export function ConfirmDialog({
+  message,
+  confirmLabel,
+  cancelLabel = "تراجع",
+  busy = false,
+  onConfirm,
+  onCancel,
+}: {
+  message: string;
+  confirmLabel: string;
+  cancelLabel?: string;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape" && !busy) onCancel();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onCancel]);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+      onClick={() => {
+        if (!busy) onCancel();
+      }}
+    >
+      <div
+        className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-bg-elev p-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <p className="text-base font-medium">{message}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={busy} onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+          <Button variant="ghost" disabled={busy} onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }

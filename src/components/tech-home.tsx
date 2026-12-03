@@ -19,20 +19,35 @@ import {
   type ShopPrice,
 } from "@/lib/domain";
 
+// لوحة آخر مرة اتحملت للمحل ده: بتفضل في الذاكرة طول الجلسة، فالرجوع
+// للرئيسية في وضع المحل يعرض الطلبات فورًا من غير هيكل التحميل،
+// والبيانات بتتحدث في الخلفية. المفتاح هو id المحل عشان لوحة محل
+// ما تظهرش لمحل تاني لو اتبدل الحساب من غير إعادة تحميل.
+let cachedBoard: { shopId: number; orders: OrderView[]; products: Product[] } | null = null;
+let cachedStats: { shopId: number; stats: ShopStats } | null = null;
+
 export function TechHome() {
   const { profile, refresh } = usePhone();
   const shop = profile.shop;
   const open = shop?.merchantStatus === "active";
   const [tab, setTab] = useState<"orders" | "discount" | "products" | "prices" | "stats">("orders");
-  const [orders, setOrders] = useState<OrderView[] | null>(null);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [orders, setOrders] = useState<OrderView[] | null>(() =>
+    cachedBoard && cachedBoard.shopId === shop?.id ? cachedBoard.orders : null,
+  );
+  const [products, setProducts] = useState<Product[]>(() =>
+    cachedBoard && cachedBoard.shopId === shop?.id ? cachedBoard.products : [],
+  );
   const [prices, setPrices] = useState<ShopPrice[]>([]);
-  const [stats, setStats] = useState<ShopStats | null>(null);
+  const [stats, setStats] = useState<ShopStats | null>(() =>
+    cachedStats && cachedStats.shopId === shop?.id ? cachedStats.stats : null,
+  );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function load() {
     const data = await getTechBoard();
+    if (shop?.id != null)
+      cachedBoard = { shopId: shop.id, orders: data.orders, products: data.products };
     setOrders(data.orders);
     setProducts(data.products);
   }
@@ -51,6 +66,7 @@ export function TechHome() {
   async function loadStats() {
     try {
       const data = await getShopStats();
+      if (shop?.id != null) cachedStats = { shopId: shop.id, stats: data };
       setStats(data);
     } catch (e) {
       if (await leaveIfBlocked(e)) return;
@@ -64,6 +80,8 @@ export function TechHome() {
     getTechBoard()
       .then((data) => {
         if (cancel) return;
+        if (shop?.id != null)
+          cachedBoard = { shopId: shop.id, orders: data.orders, products: data.products };
         setOrders(data.orders);
         setProducts(data.products);
         void loadPrices();
@@ -150,7 +168,7 @@ export function TechHome() {
         />
         <Stat label="الإكسسوارات" value={String(products.length)} />
       </div>
-      <div className="flex gap-2">
+      <div className="scroller -mx-4 flex gap-2 overflow-x-auto px-4">
         {(
           [
             ["orders", "الطلبات"],
@@ -165,11 +183,12 @@ export function TechHome() {
             type="button"
             aria-pressed={tab === id}
             onClick={() => setTab(id)}
-            className={`h-10 rounded-md px-3 text-sm font-medium ${tab === id ? "bg-pine text-pine-ink" : "border border-line bg-bg-elev"}`}
+            className={`h-10 shrink-0 rounded-md px-3 text-sm font-medium ${tab === id ? "bg-pine text-pine-ink" : "border border-line bg-bg-elev"}`}
           >
             {label}
           </button>
         ))}
+        <span aria-hidden className="w-1 shrink-0" />
       </div>
       <Alert>{error}</Alert>
       {tab === "orders" ? (
@@ -270,9 +289,9 @@ export function TechHome() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-line bg-bg-elev px-2 py-3">
+    <div className="min-w-0 rounded-xl border border-line bg-bg-elev px-2 py-3">
       <p className="text-lg font-semibold tabular-nums">{value}</p>
-      <p className="text-xs text-muted">{label}</p>
+      <p className="break-words text-xs text-muted">{label}</p>
     </div>
   );
 }
@@ -317,7 +336,7 @@ function StatsPanel({ stats }: { stats: ShopStats | null }) {
   );
 }
 
-function OrderList({
+export function OrderList({
   orders,
   busy,
   onAct,

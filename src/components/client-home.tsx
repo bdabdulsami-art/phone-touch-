@@ -18,10 +18,21 @@ import {
   type Shop,
 } from "@/lib/domain";
 
+// كتالوج آخر مرة اتحمل (محلات وإكسسوارات عامة، مش بيانات مستخدم): بيفضل
+// في الذاكرة طول الجلسة، فالرجوع للرئيسية يعرض المحلات فورًا من غير
+// هيكل التحميل، والبيانات بتتحدث في الخلفية.
+let cachedCatalog: {
+  shops: Shop[];
+  products: Product[];
+  priceLabels: { shopId: number; label: string }[];
+} | null = null;
+
 export function ClientHome() {
-  const [shops, setShops] = useState<Shop[] | null>(null);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [priceLabels, setPriceLabels] = useState<{ shopId: number; label: string }[]>([]);
+  const [shops, setShops] = useState<Shop[] | null>(cachedCatalog?.shops ?? null);
+  const [products, setProducts] = useState<Product[]>(cachedCatalog?.products ?? []);
+  const [priceLabels, setPriceLabels] = useState<{ shopId: number; label: string }[]>(
+    cachedCatalog?.priceLabels ?? [],
+  );
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [area, setArea] = useState(AREAS[0].name);
@@ -38,6 +49,7 @@ export function ClientHome() {
     getCatalog()
       .then((data) => {
         if (cancel) return;
+        cachedCatalog = data;
         setShops(data.shops);
         setProducts(data.products);
         setPriceLabels(data.priceLabels);
@@ -215,7 +227,7 @@ export function ClientHome() {
         />
       </div>
 
-      <div className="flex gap-2">
+      <div className="scroller -mx-4 flex gap-2 overflow-x-auto px-4">
         {(
           [
             ["near", "الأقرب"],
@@ -227,7 +239,7 @@ export function ClientHome() {
             type="button"
             aria-pressed={sort === id}
             onClick={() => setSort(id)}
-            className={`h-10 rounded-md px-3 text-sm font-medium ${sort === id ? "bg-pine text-pine-ink" : "border border-line bg-bg-elev text-ink"}`}
+            className={`h-10 shrink-0 rounded-md px-3 text-sm font-medium ${sort === id ? "bg-pine text-pine-ink" : "border border-line bg-bg-elev text-ink"}`}
           >
             {label}
           </button>
@@ -235,11 +247,12 @@ export function ClientHome() {
         <button
           type="button"
           onClick={locate}
-          className="inline-flex h-10 items-center gap-1 rounded-md border border-line bg-bg-elev px-3 text-sm"
+          className="inline-flex h-10 shrink-0 items-center gap-1 rounded-md border border-line bg-bg-elev px-3 text-sm"
         >
           <MapPin className="size-4" strokeWidth={1.75} />
           موقعي
         </button>
+        <span aria-hidden className="w-1 shrink-0" />
       </div>
       {geoNote ? <p className="text-sm text-muted">{geoNote}</p> : null}
 

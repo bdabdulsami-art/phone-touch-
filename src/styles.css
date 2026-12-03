@@ -88,6 +88,11 @@
 
   html {
     color-scheme: light;
+    /* overflow-x: clip على html وbody: بيمنع السحب الجانبي للصفحة كلها
+       من غير ما يعمل scroll container (على عكس hidden)، فالـ sticky header
+       يفضل شغال. الـ hidden اللي قبله fallback لمتصفح قديم مش بيدعم clip. */
+    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   body {
@@ -97,6 +102,7 @@
     font-family: var(--font-sans);
     line-height: 1.5;
     overflow-x: hidden;
+    overflow-x: clip;
   }
 
   ::selection {

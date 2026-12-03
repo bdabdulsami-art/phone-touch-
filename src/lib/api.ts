@@ -868,7 +868,7 @@ export const createOrder = createServerFn({ method: "POST" })
       price = num(product.discount_price_egp) * data.quantity;
       productId = num(product.id);
     }
-    // كوبون LAMSA10: خصم 10% على سعر البضاعة بس (price_egp)، وأول طلب للعميل بس.
+    // كوبون LAMSA10: خصم 10% على سعر البضاعة بس (price_egp)، وأول طلب إكسسوارات للعميل بس.
     // التوصيل (20 جنيه، متقسّم بين العميل والمحل) مش داخل في الخصم، والصيانة
     // مستثناة أصلاً لأن سعرها بيتحدد بعد الفحص (price_set) فالكوبون للإكسسوارات بس.
     // الحد الأقصى للخصم 50 ج.م (قرار المستخدم 2026-12-03).
@@ -877,9 +877,12 @@ export const createOrder = createServerFn({ method: "POST" })
     if (data.couponCode) {
       if (data.couponCode !== "LAMSA10") throw new Error("كود الخصم غير صحيح");
       if (data.kind !== "accessory") throw new Error("الكوبون للإكسسوارات بس");
+      // أول طلب إكسسوارات بس: طلبات الصيانة (مفتوحة أو مكتملة) ما بتمنعش الكوبون
+      // (قرار المستخدم 2026-12-03).
       const prior = await sql<{ n: number }>`
         select count(*)::int as n from orders
         where client_id = ${context.userId}
+          and kind = 'accessory'
           and status not in ('cancelled', 'rejected')
       `;
       if (num(prior[0]?.n ?? 0) > 0) throw new Error("الكوبون لأول طلب بس");

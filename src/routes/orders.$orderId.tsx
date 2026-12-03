@@ -5,7 +5,7 @@ import { addReview, advanceOrder, getOrder } from "@/lib/api";
 import { RepairPhotosPicker } from "@/components/repair-photos";
 import { decidePrice, setRepairPrice } from "@/lib/api-pricing";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
-import { Alert, Button, Field, PhoneActions, ShopPhoto, Stars, TextArea, TextInput } from "@/components/ui";
+import { Alert, Button, ConfirmDialog, Field, PhoneActions, ShopPhoto, Stars, TextArea, TextInput } from "@/components/ui";
 import { DirectionsLink, GoogleMapEmbed } from "@/components/pin-map";
 import {
   actionLabel,
@@ -144,6 +144,9 @@ function TrackBody() {
   const [comment, setComment] = useState("");
   const [priceInput, setPriceInput] = useState("");
   const [repairUrls, setRepairUrls] = useState<string[]>([]);
+  // الحوار اللي بيأكد الإلغاء: null = مقفول، "cancel" = إلغاء طلب معلّق،
+  // "reject-price" = رفض سعر الإصلاح وإلغاء الطلب.
+  const [confirmAction, setConfirmAction] = useState<null | "cancel" | "reject-price">(null);
 
   async function load() {
     const next = await getOrder({ data: Number(orderId) });
@@ -216,6 +219,16 @@ function TrackBody() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** تنفيذ الإلغاء اللي اتأكد من الحوار — نفس نداء الخادم اللي كان بيتنفذ
+      بعد حوار المتصفح، من غير أي تغيير في السلوك. */
+  async function runConfirm() {
+    const action = confirmAction;
+    if (!action) return;
+    setConfirmAction(null);
+    if (action === "reject-price") await decide(false);
+    else await act("cancelled");
   }
 
   if (error && !order) return <p className="text-sm text-danger">{error}</p>;
@@ -329,13 +342,7 @@ function TrackBody() {
             <Button disabled={busy} onClick={() => void decide(true)}>
               موافق، ابدأ الإصلاح
             </Button>
-            <Button
-              variant="danger"
-              disabled={busy}
-              onClick={() => {
-                if (window.confirm("متأكد إنك عاوز تلغي الطلب؟")) void decide(false);
-              }}
-            >
+            <Button variant="danger" disabled={busy} onClick={() => setConfirmAction("reject-price")}>
               رفض السعر وإلغاء الطلب
             </Button>
           </div>
@@ -409,13 +416,7 @@ function TrackBody() {
               ))
           : null}
         {isClient && order.status === "pending" ? (
-          <Button
-            variant="danger"
-            disabled={busy}
-            onClick={() => {
-              if (window.confirm("متأكد إنك عاوز تلغي الطلب؟")) void act("cancelled");
-            }}
-          >
+          <Button variant="danger" disabled={busy} onClick={() => setConfirmAction("cancel")}>
             إلغاء الطلب
           </Button>
         ) : null}
@@ -464,6 +465,15 @@ function TrackBody() {
           <Stars value={order.review.stars} />
           <p className="mt-2 text-sm">{order.review.comment}</p>
         </div>
+      ) : null}
+      {confirmAction ? (
+        <ConfirmDialog
+          message="متأكد إنك عاوز تلغي الطلب؟"
+          confirmLabel={confirmAction === "reject-price" ? "رفض السعر وإلغاء الطلب" : "إلغاء الطلب"}
+          busy={busy}
+          onConfirm={() => void runConfirm()}
+          onCancel={() => setConfirmAction(null)}
+        />
       ) : null}
     </div>
   );

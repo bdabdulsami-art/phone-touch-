@@ -320,7 +320,7 @@ export function Shell({ children }: { children: ReactNode }) {
             return (
               <Link key={item.to} to={item.to} className={look}>
                 <Icon className="size-5" strokeWidth={1.75} />
-                {item.label}
+                {item.to === "/orders" && mode === "tech" ? "طلبات المحل" : item.label}
               </Link>
             );
           })}

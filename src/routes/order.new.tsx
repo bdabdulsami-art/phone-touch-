@@ -25,6 +25,22 @@ export const Route = createFileRoute("/order/new")({
   component: OrderPage,
 });
 
+/** توحيد كود الخصم اللي المستخدم كتبه أو لصقه قبل المقارنة: يشيل أي مسافات
+    (برّه أو في نص الكود، بما فيها المسافات غير المرئية) ويحوّل الأرقام
+    العربية (١٠) والشرقية (۱۰) للاتينية (10)، وبعدين يوحّد حالة الحروف.
+    من غير ده كود زي "LAMSA 10" أو "LAMSA١٠" أو كود ملصوق مع حرف غير مرئي
+    بيبان مكتوب صح في الخانة لكن المقارنة مع "LAMSA10" بتفشل والخصم
+    مبيتطبقش والإجمالي بيفضل من غير خصم. */
+function normalizeCoupon(value: string): string {
+  const eastern = "٠١٢٣٤٥٦٧٨٩";
+  const extended = "۰۱۲۳۴۵۶۷۸۹";
+  return value
+    .replace(/[٠-٩]/g, (d) => String(eastern.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String(extended.indexOf(d)))
+    .replace(/[\s\u200b\u200c\u200d\ufeff]+/g, "")
+    .toUpperCase();
+}
+
 function OrderPage() {
   return (
     <Gate>
@@ -129,7 +145,11 @@ function OrderBody() {
   const goods = accessory ? product!.discountPrice * qty : 0;
   // عرض محلي بس بنفس حساب الخادم (10% من البضاعة، من غير التوصيل، بحد أقصى 50 ج.م)؛
   // الخادم هو اللي بيتحقق من الكود ومن أول طلب عند تأكيد الطلب.
-  const couponApplied = accessory && coupon.trim().toUpperCase() === "LAMSA10";
+  // حساب واحد مشترك للمعاينة وللإرسال: الكود بيتوحّد بـ normalizeCoupon قبل
+  // المقارنة، والخصم والإجمالي محسوبين منه — مفيش حساب تاني في أي مكان،
+  // والإرسال بيستخدم نفس couponApplied (couponCode: couponApplied ? "LAMSA10" : undefined).
+  const couponCode = normalizeCoupon(coupon);
+  const couponApplied = accessory && couponCode === "LAMSA10";
   const discount = couponApplied ? Math.min(50, Math.floor(goods * 10 / 100)) : 0;
   const totalKnown = goods - discount + (delivery ? DELIVERY_FEE : 0);
 
@@ -286,12 +306,12 @@ function OrderBody() {
             <TextInput
               value={coupon}
               onChange={(e) => setCoupon(e.target.value)}
-              placeholder="LAMSA10"
+              placeholder="اكتب الكود هنا"
               dir="ltr"
             />
             {couponApplied ? (
-              <p>خصم الكوبون LAMSA10: −{formatMoney(discount)} (١٠٪ من سعر المنتج، من غير التوصيل، بحد أقصى 50 ج.م)</p>
-            ) : coupon.trim() ? (
+              <p>تم تطبيق الكوبون — خصم ١٠٪ من سعر المنتج، من غير التوصيل، بحد أقصى 50 ج.م.</p>
+            ) : couponCode ? (
               <p className="text-xs text-muted">الكود ده مش صحيح — الخصم بيتأكد من الخادم عند تأكيد الطلب.</p>
             ) : (
               <p className="text-xs text-muted">معاك كود خصم؟ LAMSA10 خصم ١٠٪ على الإكسسوارات في أول طلب.</p>
@@ -299,6 +319,7 @@ function OrderBody() {
           </div>
         ) : null}
         <p className="mt-1">{delivery ? `توصيل ${formatMoney(DELIVERY_FEE)}` : "من غير توصيل"}</p>
+        {accessory ? <p>الخصم: {couponApplied ? `−${formatMoney(discount)}` : "—"}</p> : null}
         {accessory ? <p className="mt-2 font-semibold tabular-nums">المطلوب الآن {formatMoney(totalKnown)}</p> : null}
       </div>
       <label className="flex items-start gap-3 rounded-xl border border-line bg-bg-elev p-4 text-sm">
