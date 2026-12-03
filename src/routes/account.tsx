@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { UserButton } from "@/lib/auth/gates";
 import { getMyDeletionRequest, requestAccountDeletion, saveShop, saveShopLocation, updateProfile, uploadShopImage, uploadWorkPhoto } from "@/lib/api";
+import { deletePushSubscription, getPushPublicKey, savePushSubscription } from "@/lib/api-push";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
 import { PinMap } from "@/components/pin-map";
+import { getServiceWorkerRegistration } from "@/components/pwa-register";
 import { Alert, AreaSelect, Button, Field, ShopPhoto, TextInput } from "@/components/ui";
 import { SPECIALTIES, areaChoices, errMsg, formatMoney } from "@/lib/domain";
 import { ASYUT, readGps } from "@/lib/geo";
@@ -269,6 +271,7 @@ function AccountBody() {
       </section>
       {note ? <p className="text-sm text-pine">{note}</p> : null}
       <Alert>{error}</Alert>
+      <PushNotificationsSection />
       <DeletionRequest />
       <UserButton />
     </div>
@@ -486,5 +489,141 @@ function WorkPhotosPicker({
       ) : null}
       {error ? <p className="text-sm text-danger">{error}</p> : null}
     </div>
+  );
+}
+
+function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
+  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
+  const raw = (base64 + padding).replaceAll("-", "+").replaceAll("_", "/");
+  const bytes = window.atob(raw);
+  return Uint8Array.from(bytes, (c) => c.charCodeAt(0));
+}
+
+function PushNotificationsSection() {
+  const [supported, setSupported] = useState<boolean | null>(null);
+  const [permission, setPermission] = useState<NotificationPermission>("default");
+  const [subscribed, setSubscribed] = useState(false);
+  const [vapidReady, setVapidReady] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    let cancel = false;
+    const ok =
+      typeof window !== "undefined" &&
+      "serviceWorker" in navigator &&
+      "PushManager" in window &&
+      "Notification" in window;
+    if (!ok) {
+      setSupported(false);
+      setVapidReady(false);
+      return;
+    }
+    setSupported(true);
+    setPermission(Notification.permission);
+    void getServiceWorkerRegistration()
+      .then((reg) => (reg ? reg.pushManager.getSubscription() : null))
+      .then((sub) => {
+        if (!cancel) setSubscribed(sub != null);
+      })
+      .catch(() => {
+        if (!cancel) setSubscribed(false);
+      });
+    void getPushPublicKey()
+      .then((res) => {
+        if (!cancel) setVapidReady(res.publicKey != null);
+      })
+      .catch(() => {
+        if (!cancel) setVapidReady(false);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, []);
+
+  async function subscribe() {
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      if (Notification.permission === "default") {
+        const result = await Notification.requestPermission();
+        setPermission(result);
+        if (result !== "granted") throw new Error("لازم توافق على الإشعارات من المتصفح الأول");
+      } else if (Notification.permission === "denied") {
+        throw new Error("الإشعارات مرفوضة من إعدادات المتصفح — فعّلها من إعدادات الموقع");
+      }
+      const reg = await getServiceWorkerRegistration();
+      if (!reg) throw new Error("الـ service worker مش شغال — حدّث الصفحة وحاول تاني");
+      const { publicKey } = await getPushPublicKey();
+      if (!publicKey) throw new Error("الإشعارات غير مفعّلة حالياً");
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      });
+      const json = sub.toJSON();
+      const keys = json.keys ?? {};
+      const p256dh = keys["p256dh"];
+      const auth = keys["auth"];
+      if (!json.endpoint || !p256dh || !auth) throw new Error("الاشتراك فشل — حاول تاني");
+      await savePushSubscription({ data: { endpoint: json.endpoint, keys: { p256dh, auth } } });
+      setSubscribed(true);
+      setNote("الإشعارات مفعّلة على الجهاز ده");
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unsubscribe() {
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      const reg = await getServiceWorkerRegistration();
+      const sub = await reg?.pushManager.getSubscription();
+      if (sub) {
+        const endpoint = sub.endpoint;
+        await sub.unsubscribe();
+        await deletePushSubscription({ data: { endpoint } });
+      } else {
+        await deletePushSubscription({ data: { endpoint: "" } });
+      }
+      setSubscribed(false);
+      setNote("ألغينا إشعارات الطلبات على الجهاز ده");
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-2 rounded-xl border border-line p-4">
+      <h2 className="font-semibold">إشعارات الطلبات</h2>
+      <p className="text-sm text-muted">نبعت لك إشعار على الجهاز ده لما حالة طلبك تتغير، أو لما المحل يحدد سعر الإصلاح.</p>
+      {supported === false ? (
+        <p className="text-sm text-muted">الإشعارات مش مدعومة على المتصفح ده.</p>
+      ) : vapidReady === false ? (
+        <p className="text-sm text-muted">الإشعارات غير مفعّلة حالياً.</p>
+      ) : permission === "denied" ? (
+        <p className="text-sm text-muted">الإشعارات مرفوضة من إعدادات المتصفح — فعّلها من إعدادات الموقع عشان توصلك.</p>
+      ) : subscribed ? (
+        <>
+          <p className="text-sm">الإشعارات مفعّلة على الجهاز ده.</p>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => void unsubscribe()}>
+            إلغاء الإشعارات
+          </Button>
+        </>
+      ) : (
+        <Button type="button" disabled={busy || vapidReady == null} onClick={() => void subscribe()}>
+          فعّل إشعارات الطلبات
+        </Button>
+      )}
+      {note ? <p className="text-sm text-pine">{note}</p> : null}
+      <Alert>{error}</Alert>
+    </section>
   );
 }

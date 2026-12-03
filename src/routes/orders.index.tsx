@@ -63,6 +63,15 @@ function OrdersBody() {
               </span>
               <span className="mt-2 block text-sm font-medium">{statusLabel(order.status, order.kind)}</span>
             </Link>
+            {order.kind === "accessory" && order.productId != null ? (
+              <Link
+                to="/order/new"
+                search={{ shop: order.shopId, product: order.productId, qty: order.quantity }}
+                className="mt-2 inline-flex h-10 items-center rounded-md border border-line bg-bg-elev px-3 text-sm font-medium"
+              >
+                اطلب تاني
+              </Link>
+            ) : null}
           </li>
         ))}
       </ul>

@@ -30,7 +30,11 @@ function deviceLabel(order: OrderView) {
 /** سطر السعر: الإكسسوار سعره ثابت من الأول، والصيانة سعرها بيتحدد بعد الفحص. */
 function priceLine(order: OrderView) {
   if (order.kind === "accessory") {
-    return order.price != null ? ` · المنتج ${formatMoney(order.price)}` : "";
+    const coupon =
+      order.couponCode && order.discountEgp != null
+        ? ` · كوبون ${order.couponCode} — خصم ${formatMoney(order.discountEgp)}`
+        : "";
+    return order.price != null ? ` · المنتج ${formatMoney(order.price)}${coupon}` : coupon;
   }
   return order.price != null
     ? ` · سعر الإصلاح ${formatMoney(order.price)}`

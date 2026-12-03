@@ -1,6 +1,7 @@
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware, publicReadMiddleware } from "@/lib/auth/middleware";
+import { notifyOrderStatusChange } from "@/lib/api-push";
 import {
   DELIVERY_FEE,
   DISCOUNTS,
@@ -334,7 +335,10 @@ type OrderSql = {
   discount_percentage: number | string;
   kind: OrderKind;
   product_name: string | null;
+  product_id: number | null;
   price_egp: number | string | null;
+  coupon_code: string | null;
+  discount_egp: number | string | null;
   quantity: number | string | null;
   problem_description: string;
   service_type: ServiceType;
@@ -389,7 +393,10 @@ function mapOrder(row: OrderSql, userId: string, withImage: boolean): OrderView 
     discount: num(row.discount_percentage),
     kind: row.kind,
     productName: row.product_name,
+    productId: row.product_id == null ? null : num(row.product_id),
     price: row.price_egp == null ? null : num(row.price_egp),
+    couponCode: row.coupon_code ?? null,
+    discountEgp: row.discount_egp == null ? null : num(row.discount_egp),
     quantity: Math.max(1, num(row.quantity ?? 1)),
     problem: row.problem_description,
     serviceType: row.service_type,
@@ -636,7 +643,12 @@ export const setDiscount = createServerFn({ method: "POST" })
 
 export const getCatalog = createServerFn({ method: "GET" })
   .middleware([publicReadMiddleware])
-  .handler(async (): Promise<{ shops: Shop[]; products: Product[] }> => {
+  .handler(
+    async (): Promise<{
+      shops: Shop[];
+      products: Product[];
+      priceLabels: { shopId: number; label: string }[];
+    }> => {
     const sql = await getSql();
     await syncPublicMerchants(sql);
     const shops = await sql<ShopSql>`
@@ -659,7 +671,21 @@ export const getCatalog = createServerFn({ method: "GET" })
       where s.merchant_status = 'active'
       order by p.id
     `;
-    return { shops: shops.map(mapShop), products: products.map(mapProduct) };
+    // لابلات الأسعار الاسترشادية (أسماء الخدمات بس، من غير أسعار) عشان
+    // البحث بالمشكلة على الصفحة الرئيسية — نفس نمط listShopPrices بس
+    // لكل المحلات النشطة في استعلام واحد، من غير N طلبات من العميل.
+    const priceLabels = await sql<{ shop_id: number; label: string }>`
+      select sp.shop_id, sp.label
+      from shop_prices sp
+      join shops s on s.id = sp.shop_id
+      where s.merchant_status = 'active'
+      order by sp.shop_id, sp.id
+    `;
+    return {
+      shops: shops.map(mapShop),
+      products: products.map(mapProduct),
+      priceLabels: priceLabels.map((r) => ({ shopId: num(r.shop_id), label: r.label })),
+    };
   });
 
 export const getShop = createServerFn({ method: "GET" })
@@ -716,6 +742,47 @@ export const getShop = createServerFn({ method: "GET" })
     };
   });
 
+export const listFavorites = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<number[]> => {
+    const sql = await getSql();
+    const rows = await sql<{ shop_id: number }>`
+      select shop_id from favorites where client_id = ${context.userId} order by shop_id
+    `;
+    return rows.map((r) => num(r.shop_id));
+  });
+
+export const toggleFavorite = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const id = num(input);
+    if (!Number.isInteger(id) || id < 1) throw new Error("محل غير موجود");
+    return id;
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data: shopId }): Promise<{ favorited: boolean }> => {
+    const sql = await getSql();
+    const shops = await sql<{ merchant_status: string }>`
+      select merchant_status from shops where id = ${shopId}
+    `;
+    const shop = shops[0];
+    if (!shop) throw new Error("محل غير موجود");
+    const existing = await sql<{ id: number }>`
+      select id from favorites where client_id = ${context.userId} and shop_id = ${shopId}
+    `;
+    if (existing.length) {
+      // إلغاء المفضلة مسموح حتى لو المحل بقى غير نشط — العميل لازم يقدر
+      // يشيل محل من مفضلته من غير ما يتحبس فيها.
+      await sql`delete from favorites where client_id = ${context.userId} and shop_id = ${shopId}`;
+      return { favorited: false };
+    }
+    if (merchantStatusOf(shop.merchant_status) !== "active") throw new Error("المحل مش متاح حالياً");
+    await sql`
+      insert into favorites (client_id, shop_id) values (${context.userId}, ${shopId})
+      on conflict (client_id, shop_id) do nothing
+    `;
+    return { favorited: true };
+  });
+
 export const createOrder = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     const body = asRecord(input);
@@ -746,7 +813,9 @@ export const createOrder = createServerFn({ method: "POST" })
     if (kind === "repair" && problem.length < 8) throw new Error("اوصف العطل في جملة واضحة");
     if (kind === "repair" && brand.length < 2) throw new Error("اكتب ماركة الجهاز");
     if (kind === "repair" && model.length < 1) throw new Error("اكتب موديل الجهاز");
-    return { shopId, kind, serviceType, problem, productId, quantity: kind === "accessory" ? quantity : 1, deviceImage, deviceImages, brand, model, clientLat, clientLng };
+    // كود الخصم: بيتقص وبيتكبّر (case-insensitive)؛ فاضي يعني مفيش كوبون.
+    const couponCode = text(body.couponCode, 20).toUpperCase();
+    return { shopId, kind, serviceType, problem, productId, quantity: kind === "accessory" ? quantity : 1, deviceImage, deviceImages, brand, model, clientLat, clientLng, couponCode };
   })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
@@ -799,18 +868,39 @@ export const createOrder = createServerFn({ method: "POST" })
       price = num(product.discount_price_egp) * data.quantity;
       productId = num(product.id);
     }
+    // كوبون LAMSA10: خصم 10% على سعر البضاعة بس (price_egp)، وأول طلب للعميل بس.
+    // التوصيل (20 جنيه، متقسّم بين العميل والمحل) مش داخل في الخصم، والصيانة
+    // مستثناة أصلاً لأن سعرها بيتحدد بعد الفحص (price_set) فالكوبون للإكسسوارات بس.
+    // الحد الأقصى للخصم 50 ج.م (قرار المستخدم 2026-12-03).
+    let couponCode: string | null = null;
+    let discountEgp: number | null = null;
+    if (data.couponCode) {
+      if (data.couponCode !== "LAMSA10") throw new Error("كود الخصم غير صحيح");
+      if (data.kind !== "accessory") throw new Error("الكوبون للإكسسوارات بس");
+      const prior = await sql<{ n: number }>`
+        select count(*)::int as n from orders
+        where client_id = ${context.userId}
+          and status not in ('cancelled', 'rejected')
+      `;
+      if (num(prior[0]?.n ?? 0) > 0) throw new Error("الكوبون لأول طلب بس");
+      couponCode = "LAMSA10";
+      discountEgp = Math.min(50, Math.floor((price ?? 0) * 10 / 100));
+      price = (price ?? 0) - discountEgp;
+    }
     const delivery = data.serviceType === "delivery";
     const rows = await sql<{ id: number }>`
       insert into orders (
         client_id, shop_id, kind, product_id, product_name, price_egp, quantity, device_image, device_images,
         device_brand, device_model, client_phone, client_address, client_area, client_lat, client_lng,
-        problem_description, service_type, delivery_cost_client, delivery_cost_tech, status
+        problem_description, service_type, delivery_cost_client, delivery_cost_tech, status,
+        coupon_code, discount_egp
       ) values (
         ${context.userId}, ${data.shopId}, ${data.kind}, ${productId}, ${productName}, ${price}, ${data.quantity},
         ${data.deviceImage}, ${JSON.stringify(data.deviceImages)}, ${data.brand}, ${data.model}, ${person.phone}, ${person.address}, ${person.area},
         ${data.clientLat}, ${data.clientLng},
         ${data.kind === "accessory" && !data.problem ? productName ?? "" : data.problem},
-        ${data.serviceType}, ${delivery ? DELIVERY_FEE : 0}, ${delivery ? DELIVERY_FEE : 0}, 'pending'
+        ${data.serviceType}, ${delivery ? DELIVERY_FEE : 0}, ${delivery ? DELIVERY_FEE : 0}, 'pending',
+        ${couponCode}, ${discountEgp}
       )
       returning id
     `;
@@ -822,7 +912,8 @@ async function loadOrder(orderId: number, userId: string, withImage: boolean) {
   await purgeExpiredClientPins(sql);
   const rows = await sql<OrderSql>`
     select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage, s.warranty_days,
-      o.kind, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
+      o.kind, o.product_id, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
+      o.coupon_code, o.discount_egp,
       o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
       o.device_image, o.device_images, o.repair_images, o.device_brand, o.device_model,
       o.client_phone, o.client_address, o.client_area, o.client_lat, o.client_lng,
@@ -849,7 +940,7 @@ export const listMyOrders = createServerFn({ method: "GET" })
     await purgeExpiredClientPins(sql);
     const rows = await sql<OrderSql>`
       select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage,
-        o.kind, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
+        o.kind, o.product_id, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
         o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
         null::text as device_image, null::text as device_images, null::text as repair_images, o.device_brand, o.device_model,
         o.client_phone, o.client_address, o.client_area, o.client_lat, o.client_lng,
@@ -877,7 +968,7 @@ export const getTechBoard = createServerFn({ method: "GET" })
     await purgeExpiredClientPins(sql);
     const orders = await sql<OrderSql>`
       select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage,
-        o.kind, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
+        o.kind, o.product_id, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
         o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
         o.device_image, o.device_images, o.repair_images, o.device_brand, o.device_model,
         o.client_phone, o.client_address, o.client_area, o.client_lat, o.client_lng,
@@ -902,6 +993,84 @@ export const getTechBoard = createServerFn({ method: "GET" })
     return {
       orders: orders.map((row) => mapOrder(row, context.userId, true)),
       products: products.map(mapProduct),
+    };
+  });
+
+export type ShopStats = {
+  totalOrders: number;
+  completedOrders: number;
+  pendingOrders: number;
+  cancelledOrders: number;
+  accessoryOrders: number;
+  repairOrders: number;
+  totalRevenue: number;
+  reviewCount: number;
+  rating: number | null;
+};
+
+export const getShopStats = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<ShopStats> => {
+    const sql = await getSql();
+    const gate = await ownerGate(sql, context.userId);
+    if (gate && merchantBlocksSession(gate.status)) throw new Error(MERCHANT_BLOCKED);
+    if (!gate || gate.status !== "active") {
+      return {
+        totalOrders: 0,
+        completedOrders: 0,
+        pendingOrders: 0,
+        cancelledOrders: 0,
+        accessoryOrders: 0,
+        repairOrders: 0,
+        totalRevenue: 0,
+        reviewCount: 0,
+        rating: null,
+      };
+    }
+    const rows = await sql<{
+      total_orders: number;
+      completed_orders: number;
+      pending_orders: number;
+      cancelled_orders: number;
+      accessory_orders: number;
+      repair_orders: number;
+      total_revenue: number;
+    }>`
+      select count(*)::int as total_orders,
+        count(*) filter (where o.status = 'completed')::int as completed_orders,
+        count(*) filter (where o.status = 'pending')::int as pending_orders,
+        count(*) filter (where o.status = 'cancelled')::int as cancelled_orders,
+        count(*) filter (where o.kind = 'accessory')::int as accessory_orders,
+        count(*) filter (where o.kind = 'repair')::int as repair_orders,
+        coalesce(sum(o.price_egp) filter (where o.status = 'completed'), 0)::int as total_revenue
+      from orders o
+      join shops s on s.id = o.shop_id
+      where s.owner_user_id = ${context.userId}
+    `;
+    const reviewRows = await sql<{
+      review_count: number;
+      rating: number | null;
+    }>`
+      select count(r.id)::int as review_count,
+        case when count(r.id) = 0 then null
+             else round(avg(r.stars)::numeric, 1)::float8 end as rating
+      from reviews r
+      join shops s on s.id = r.shop_id
+      where s.owner_user_id = ${context.userId}
+    `;
+    const row = rows[0];
+    const reviewRow = reviewRows[0];
+    const reviewCount = num(reviewRow?.review_count ?? 0);
+    return {
+      totalOrders: num(row?.total_orders ?? 0),
+      completedOrders: num(row?.completed_orders ?? 0),
+      pendingOrders: num(row?.pending_orders ?? 0),
+      cancelledOrders: num(row?.cancelled_orders ?? 0),
+      accessoryOrders: num(row?.accessory_orders ?? 0),
+      repairOrders: num(row?.repair_orders ?? 0),
+      totalRevenue: num(row?.total_revenue ?? 0),
+      reviewCount,
+      rating: reviewCount === 0 || reviewRow?.rating == null ? null : num(reviewRow.rating),
     };
   });
 
@@ -990,6 +1159,9 @@ export const advanceOrder = createServerFn({ method: "POST" })
       returning id
     `;
     if (!updated.length) throw new Error("الحالة اتغيرت. حدّث الصفحة");
+    // إشعار push للطرف التاني — await مش void: في serverless ممكن يتجمد
+    // التنفيذ بعد الرد، فبنستنى الإرسال (best-effort ومش بيرمي أبداً).
+    await notifyOrderStatusChange(data.orderId, context.userId);
     return { ok: true };
   });
 

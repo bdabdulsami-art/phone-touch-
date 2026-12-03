@@ -145,6 +145,9 @@ export function LegalLinks({ tone = "muted" }: { tone?: "muted" | "on-pine" }) {
       <Link to="/support" className="underline">
         الدعم والمساعدة
       </Link>
+      <Link to="/work-with-us" className="underline">
+        اشتغل معانا
+      </Link>
     </p>
   );
 }

@@ -117,7 +117,10 @@ export type OrderView = {
   discount: number;
   kind: OrderKind;
   productName: string | null;
+  productId: number | null;
   price: number | null;
+  couponCode: string | null;
+  discountEgp: number | null;
   quantity: number;
   problem: string;
   serviceType: ServiceType;
@@ -276,6 +279,62 @@ export function normalizeArabic(value: string): string {
     .replace(/ى/g, "ي")
     .replace(/[\u064B-\u0652\u0640]/g, "")
     .trim();
+}
+
+/**
+ * مفردات البحث بالمشكلة على الصفحة الرئيسية: كلمة/عبارة يكتبها العميل
+ * ← اسم الخدمة اللي بيدوّر عليها. المفاتيح والقيم مكتوبة بعد التطبيع
+ * (ا بدل أ/إ/آ، ه بدل ة، ي بدل ى) عشان تطابق نتيجة normalizeArabic()
+ * بالظبط. القائمة متواضعة عمدًا: أعطال الصيانة الشائعة بس، وأي كلمة
+ * مش هنا بترجع [] — يعني مفيش خدمة بتتخترع لمحل مش بيقدمها.
+ */
+export const PROBLEM_KEYWORDS: Record<string, string> = {
+  شاش: "شاشه",
+  شاشه: "شاشه",
+  شاشتي: "شاشه",
+  كسر: "شاشه",
+  مكسور: "شاشه",
+  مكسوره: "شاشه",
+  "شاشه سوداء": "شاشه",
+  "ما بتفتح": "شاشه",
+  "ما بيفتح": "شاشه",
+  بطاريه: "بطاريه",
+  بطاري: "بطاريه",
+  بتخلص: "بطاريه",
+  بتفضي: "بطاريه",
+  سوكت: "سوكت شحن",
+  منفذ: "سوكت شحن",
+  شاحن: "سوكت شحن",
+  شحن: "سوكت شحن",
+  "ما بيشحن": "سوكت شحن",
+  سماعه: "سماعه",
+  صوت: "سماعه",
+  كاميرا: "كاميرا",
+  سوفت: "سوفت وير",
+  تعليق: "سوفت وير",
+  بطيء: "سوفت وير",
+  تهنيج: "سوفت وير",
+  زراير: "ازرار",
+  ازرار: "ازرار",
+};
+
+/**
+ * من كلمة البحث يطلّع أسماء الخدمات اللي ممكن تقصدها (بعد التطبيع).
+ * بيرجع [] لو الكلمة مش من مفردات الأعطال المعروفة. المطابقة في
+ * الاتجاهين: الكلمة جوّه عبارة البحث، أو عبارة البحث جوّه الكلمة
+ * (للاختصارات — بس لما عبارة البحث 3 حروف أو أكتر، عشان حرف أو حرفين
+ * ما يطابقوش نص القاموس).
+ */
+export function problemServiceLabels(needle: string): string[] {
+  const n = normalizeArabic(needle);
+  if (n.length < 2) return [];
+  const found: string[] = [];
+  for (const [word, service] of Object.entries(PROBLEM_KEYWORDS)) {
+    if (n.includes(word) || (n.length >= 3 && word.includes(n))) {
+      if (!found.includes(service)) found.push(service);
+    }
+  }
+  return found;
 }
 
 export function kmBetween(aLat: number, aLng: number, bLat: number, bLng: number) {

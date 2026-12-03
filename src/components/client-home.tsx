@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { MapPin, Search } from "lucide-react";
-import { getCatalog } from "@/lib/api";
+import { Heart, MapPin, Search } from "lucide-react";
+import { getCatalog, listFavorites, toggleFavorite } from "@/lib/api";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { safeNext } from "@/lib/return-path";
 import { Discount, ShopPhoto, Stars } from "@/components/ui";
 import {
   AREAS,
@@ -10,15 +12,16 @@ import {
   formatMoney,
   kmBetween,
   normalizeArabic,
+  problemServiceLabels,
+  SPECIALTIES,
   type Product,
   type Shop,
 } from "@/lib/domain";
 
-const SPECIALTIES = ["آيفون", "سامسونج", "شاومي", "لابتوب"] as const;
-
 export function ClientHome() {
   const [shops, setShops] = useState<Shop[] | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [priceLabels, setPriceLabels] = useState<{ shopId: number; label: string }[]>([]);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [area, setArea] = useState(AREAS[0].name);
@@ -27,6 +30,8 @@ export function ClientHome() {
   const [sort, setSort] = useState<"near" | "rating">("near");
   const [origin, setOrigin] = useState<{ lat: number; lng: number } | null>(null);
   const [geoNote, setGeoNote] = useState("");
+  const { user, isPending } = useCurrentUserState();
+  const [favorites, setFavorites] = useState<number[]>([]);
 
   useEffect(() => {
     let cancel = false;
@@ -35,6 +40,7 @@ export function ClientHome() {
         if (cancel) return;
         setShops(data.shops);
         setProducts(data.products);
+        setPriceLabels(data.priceLabels);
       })
       .catch((e) => {
         if (!cancel) setError(errMsg(e));
@@ -43,6 +49,43 @@ export function ClientHome() {
       cancel = true;
     };
   }, []);
+
+  // المفضلة: بتتحمل للمسجل بس؛ الضيف بيشوف القلب بس والضغطة بتوديه /login.
+  useEffect(() => {
+    if (isPending) return;
+    if (!user) {
+      setFavorites([]);
+      return;
+    }
+    let cancel = false;
+    listFavorites()
+      .then((ids) => {
+        if (!cancel) setFavorites(ids);
+      })
+      .catch(() => {
+        if (!cancel) setFavorites([]);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [user, isPending]);
+
+  // تبديل المفضلة بتحديث متفائل، ولو الخادم رفض بيرجع القلب زي ما كان.
+  async function toggleFav(shopId: number) {
+    const wasFav = favorites.includes(shopId);
+    setFavorites((prev) => (wasFav ? prev.filter((id) => id !== shopId) : [...prev, shopId]));
+    try {
+      const res = await toggleFavorite({ data: shopId });
+      if (res.favorited === wasFav) {
+        setFavorites((prev) =>
+          res.favorited ? [...prev, shopId] : prev.filter((id) => id !== shopId),
+        );
+      }
+    } catch (e) {
+      setFavorites((prev) => (wasFav ? [...prev, shopId] : prev.filter((id) => id !== shopId)));
+      setError(errMsg(e));
+    }
+  }
 
   const deals = useMemo(() => {
     const names = new Map((shops ?? []).map((s) => [s.id, s.shopName]));
@@ -68,6 +111,17 @@ export function ClientHome() {
       names.push(normalizeArabic(p.name));
       productsByShop.set(p.shopId, names);
     }
+    const priceLabelsByShop = new Map<number, string[]>();
+    for (const row of priceLabels) {
+      const labels = priceLabelsByShop.get(row.shopId) ?? [];
+      labels.push(normalizeArabic(row.label));
+      priceLabelsByShop.set(row.shopId, labels);
+    }
+    // كلمات الخدمة اللي بيدوّر عليها العميل: الكلمة نفسها + خدمات مفردات
+    // الأعطال (مكسورة ← شاشة…). بتتطابق مع الأسعار الاسترشادية والوصف
+    // والتخصصات وأسماء الإكسسوارات، من غير ما نخترع خدمة مش عند المحل.
+    const problemLabels = needle ? problemServiceLabels(needle) : [];
+    const serviceWords = [...new Set([needle, ...problemLabels])].filter(Boolean);
     return (shops ?? [])
       // فلتر المنطقة: مطابقة بعد التطبيع (أ/إ/آ، ة/ه…)، أو المحل منطقته مش
       // من المناطق المعروفة أصلًا — يتعرض بمنطقته بدل ما يختفي بصمت.
@@ -88,11 +142,22 @@ export function ClientHome() {
           ? s.specialties.some((item) => normalizeArabic(item) === normalizeArabic(specialty))
           : true,
       )
-      // البحث: اسم المحل أو اسم أي إكسسوار من منتجاته.
+      // البحث: اسم المحل أو اسم أي إكسسوار من منتجاته، أو المشكلة:
+      // الكلمة نفسها أو خدمة من مفردات الأعطال في وصف المحل أو تخصصاته
+      // أو أسعاره الاسترشادية أو أسماء إكسسواراته. المحل بيظهر بس لو
+      // الخدمة دي موجودة عنده فعلًا — مفيش خدمات مخترعة.
       .filter((s) =>
         needle
           ? normalizeArabic(s.shopName).includes(needle) ||
-            (productsByShop.get(s.id) ?? []).some((name) => name.includes(needle))
+            (productsByShop.get(s.id) ?? []).some((name) =>
+              serviceWords.some((word) => name.includes(word)),
+            ) ||
+            serviceWords.some(
+              (word) =>
+                normalizeArabic(s.about).includes(word) ||
+                s.specialties.some((item) => normalizeArabic(item).includes(word)) ||
+                (priceLabelsByShop.get(s.id) ?? []).some((label) => label.includes(word)),
+            )
           : true,
       )
       .map((s) => ({
@@ -106,7 +171,7 @@ export function ClientHome() {
         if (b.km == null) return -1;
         return a.km - b.km;
       });
-  }, [shops, products, area, minRating, specialty, q, sort, origin]);
+  }, [shops, products, priceLabels, area, minRating, specialty, q, sort, origin]);
 
   // فلتر التقييم يظهر بس لما يكون فيه محل واحد على الأقل ليه تقييم حقيقي
   // (reviewCount > 0). طول ما كل المحلات جديدة من غير تقييمات، الزر بيبان
@@ -144,7 +209,7 @@ export function ClientHome() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="ابحث باسم المحل أو الإكسسوار"
+          placeholder="ابحث باسم المحل أو الإكسسوار أو المشكلة (شاشة، بطارية…)"
           aria-label="بحث"
           className="h-full w-full bg-transparent text-base text-ink outline-none placeholder:text-subtle"
         />
@@ -249,7 +314,7 @@ export function ClientHome() {
         ) : null}
         <ul className="space-y-3">
           {list.map((shop) => (
-            <li key={shop.id}>
+            <li key={shop.id} className="relative">
               <Link
                 to="/shop/$shopId"
                 params={{ shopId: String(shop.id) }}
@@ -269,6 +334,30 @@ export function ClientHome() {
                   </span>
                 </span>
               </Link>
+              {user ? (
+                <button
+                  type="button"
+                  aria-label={favorites.includes(shop.id) ? "أزل من المفضلة" : "أضف للمفضلة"}
+                  aria-pressed={favorites.includes(shop.id)}
+                  onClick={() => void toggleFav(shop.id)}
+                  className="absolute bottom-3 left-3 grid size-9 place-items-center rounded-full border border-line bg-bg-elev"
+                >
+                  <Heart
+                    className={`size-5 ${favorites.includes(shop.id) ? "text-danger" : "text-muted"}`}
+                    fill={favorites.includes(shop.id) ? "currentColor" : "none"}
+                    strokeWidth={1.75}
+                  />
+                </button>
+              ) : (
+                <Link
+                  to="/login"
+                  search={{ next: safeNext("/") }}
+                  aria-label="أضف للمفضلة"
+                  className="absolute bottom-3 left-3 grid size-9 place-items-center rounded-full border border-line bg-bg-elev"
+                >
+                  <Heart className="size-5 text-muted" strokeWidth={1.75} />
+                </Link>
+              )}
             </li>
           ))}
         </ul>

@@ -10,13 +10,16 @@ import { ASYUT, readGps } from "@/lib/geo";
 import { fileToJpeg } from "@/lib/image";
 
 export const Route = createFileRoute("/order/new")({
-  validateSearch: (search: Record<string, unknown>): { shop: number; product?: number } => {
+  validateSearch: (search: Record<string, unknown>): { shop: number; product?: number; qty?: number } => {
     const shop = Number(search.shop);
     const productRaw = search.product;
     const product = productRaw == null || productRaw === "" ? undefined : Number(productRaw);
+    const qtyRaw = search.qty;
+    const qty = qtyRaw == null || qtyRaw === "" ? undefined : Number(qtyRaw);
     return {
       shop: Number.isInteger(shop) ? shop : 0,
       ...(product != null && Number.isInteger(product) ? { product } : {}),
+      ...(qty != null && Number.isInteger(qty) && qty >= 1 && qty <= 99 ? { qty } : {}),
     };
   },
   component: OrderPage,
@@ -33,7 +36,7 @@ function OrderPage() {
 }
 
 function OrderBody() {
-  const { shop: shopId, product: productId } = Route.useSearch();
+  const { shop: shopId, product: productId, qty: qtyParam } = Route.useSearch();
   const navigate = useNavigate();
   const [shop, setShop] = useState<Shop | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
@@ -41,7 +44,8 @@ function OrderBody() {
   const [brand, setBrand] = useState("");
   const [model, setModel] = useState("");
   const [service, setService] = useState<ServiceType>("delivery");
-  const [qty, setQty] = useState(1);
+  const [qty, setQty] = useState(qtyParam ?? 1);
+  const [coupon, setCoupon] = useState("");
   const [images, setImages] = useState<string[]>([]);
   const [mapShown, setMapShown] = useState(true);
   const [share, setShare] = useState(false);
@@ -102,6 +106,7 @@ function OrderBody() {
           brand: accessory ? "" : brand,
           model: accessory ? "" : model,
           serviceType: service,
+          couponCode: couponApplied ? "LAMSA10" : undefined,
           deviceImage: images[0] || undefined,
           deviceImages: images,
           shareLocation: share,
@@ -122,7 +127,11 @@ function OrderBody() {
 
   const delivery = service === "delivery";
   const goods = accessory ? product!.discountPrice * qty : 0;
-  const totalKnown = goods + (delivery ? DELIVERY_FEE : 0);
+  // عرض محلي بس بنفس حساب الخادم (10% من البضاعة، من غير التوصيل، بحد أقصى 50 ج.م)؛
+  // الخادم هو اللي بيتحقق من الكود ومن أول طلب عند تأكيد الطلب.
+  const couponApplied = accessory && coupon.trim().toUpperCase() === "LAMSA10";
+  const discount = couponApplied ? Math.min(50, Math.floor(goods * 10 / 100)) : 0;
+  const totalKnown = goods - discount + (delivery ? DELIVERY_FEE : 0);
 
   return (
     <form className="rise space-y-5" onSubmit={(e) => void submit(e)}>
@@ -271,6 +280,24 @@ function OrderBody() {
             السعر، وانت توافق عليه من صفحة التتبع قبل ما يبدأ الإصلاح.
           </p>
         )}
+        {accessory ? (
+          <div className="mt-2 space-y-1">
+            <p>كود الخصم</p>
+            <TextInput
+              value={coupon}
+              onChange={(e) => setCoupon(e.target.value)}
+              placeholder="LAMSA10"
+              dir="ltr"
+            />
+            {couponApplied ? (
+              <p>خصم الكوبون LAMSA10: −{formatMoney(discount)} (١٠٪ من سعر المنتج، من غير التوصيل، بحد أقصى 50 ج.م)</p>
+            ) : coupon.trim() ? (
+              <p className="text-xs text-muted">الكود ده مش صحيح — الخصم بيتأكد من الخادم عند تأكيد الطلب.</p>
+            ) : (
+              <p className="text-xs text-muted">معاك كود خصم؟ LAMSA10 خصم ١٠٪ على الإكسسوارات في أول طلب.</p>
+            )}
+          </div>
+        ) : null}
         <p className="mt-1">{delivery ? `توصيل ${formatMoney(DELIVERY_FEE)}` : "من غير توصيل"}</p>
         {accessory ? <p className="mt-2 font-semibold tabular-nums">المطلوب الآن {formatMoney(totalKnown)}</p> : null}
       </div>

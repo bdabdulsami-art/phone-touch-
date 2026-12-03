@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RepairPhotosPicker } from "@/components/repair-photos";
 import { Link } from "@tanstack/react-router";
-import { addProduct, advanceOrder, deleteProduct, getTechBoard, setDiscount } from "@/lib/api";
+import { addProduct, advanceOrder, deleteProduct, getShopStats, getTechBoard, setDiscount, type ShopStats } from "@/lib/api";
 import { deleteShopPrice, listShopPrices, saveShopPrice, setRepairPrice } from "@/lib/api-pricing";
 import { usePhone, leaveIfBlocked } from "@/components/phone";
 import { Alert, Button, Discount, Field, TextInput } from "@/components/ui";
@@ -23,10 +23,11 @@ export function TechHome() {
   const { profile, refresh } = usePhone();
   const shop = profile.shop;
   const open = shop?.merchantStatus === "active";
-  const [tab, setTab] = useState<"orders" | "discount" | "products" | "prices">("orders");
+  const [tab, setTab] = useState<"orders" | "discount" | "products" | "prices" | "stats">("orders");
   const [orders, setOrders] = useState<OrderView[] | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [prices, setPrices] = useState<ShopPrice[]>([]);
+  const [stats, setStats] = useState<ShopStats | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -47,6 +48,16 @@ export function TechHome() {
     }
   }
 
+  async function loadStats() {
+    try {
+      const data = await getShopStats();
+      setStats(data);
+    } catch (e) {
+      if (await leaveIfBlocked(e)) return;
+      setError(errMsg(e));
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
     let cancel = false;
@@ -56,6 +67,7 @@ export function TechHome() {
         setOrders(data.orders);
         setProducts(data.products);
         void loadPrices();
+        void loadStats();
       })
       .catch(async (e) => {
         if (cancel) return;
@@ -145,6 +157,7 @@ export function TechHome() {
             ["discount", "الخصم"],
             ["products", "الإكسسوارات"],
             ["prices", "الأسعار"],
+            ["stats", "الإحصائيات"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -169,6 +182,7 @@ export function TechHome() {
             try {
               await advanceOrder({ data: { orderId, next, repairImages } });
               await load();
+              await loadStats();
             } catch (e) {
               if (await leaveIfBlocked(e)) return;
               setError(errMsg(e));
@@ -182,6 +196,7 @@ export function TechHome() {
             try {
               await setRepairPrice({ data: { orderId, price } });
               await load();
+              await loadStats();
             } catch (e) {
               if (await leaveIfBlocked(e)) return;
               setError(errMsg(e));
@@ -248,6 +263,7 @@ export function TechHome() {
           }}
         />
       ) : null}
+      {tab === "stats" ? <StatsPanel stats={stats} /> : null}
     </div>
   );
 }
@@ -257,6 +273,46 @@ function Stat({ label, value }: { label: string; value: string }) {
     <div className="rounded-xl border border-line bg-bg-elev px-2 py-3">
       <p className="text-lg font-semibold tabular-nums">{value}</p>
       <p className="text-xs text-muted">{label}</p>
+    </div>
+  );
+}
+
+function StatsPanel({ stats }: { stats: ShopStats | null }) {
+  if (stats == null) return <div className="h-28 animate-pulse rounded-xl bg-line" />;
+  return (
+    <div className="space-y-4">
+      {stats.totalOrders === 0 ? (
+        <p className="text-sm text-muted">لسه مفيش طلبات. الأرقام هنا بتتحدث مع كل طلب جديد.</p>
+      ) : null}
+      <div className="grid grid-cols-4 gap-2 text-center">
+        <Stat label="كل الطلبات" value={String(stats.totalOrders)} />
+        <Stat label="مكتملة" value={String(stats.completedOrders)} />
+        <Stat label="جديدة" value={String(stats.pendingOrders)} />
+        <Stat label="ملغاة" value={String(stats.cancelledOrders)} />
+      </div>
+      <div className="grid grid-cols-2 gap-2 text-center">
+        <Stat label="طلبات إكسسوارات" value={String(stats.accessoryOrders)} />
+        <Stat label="طلبات صيانة" value={String(stats.repairOrders)} />
+      </div>
+      <section className="space-y-2 rounded-xl border border-line bg-bg-elev p-4">
+        <h2 className="font-semibold">إجمالي قيمة الطلبات المكتملة</h2>
+        <p className="text-lg font-semibold tabular-nums">{formatMoney(stats.totalRevenue)}</p>
+        <p className="text-sm text-muted">
+          دي قيمة الطلبات مش الربح: سعر الإكسسوارات + سعر الإصلاح اللي حددته، من غير الدليفري. طلب
+          الصيانة بيتحسب بس بعد ما تحدد سعره.
+        </p>
+      </section>
+      <section className="space-y-2 rounded-xl border border-line bg-bg-elev p-4">
+        <h2 className="font-semibold">التقييم</h2>
+        {stats.rating == null ? (
+          <p className="text-sm text-muted">لسه مفيش تقييمات.</p>
+        ) : (
+          <p className="text-sm">
+            <span className="text-lg font-semibold tabular-nums">{stats.rating} من 5</span>
+            <span className="text-muted"> · عدد التقييمات: {stats.reviewCount}</span>
+          </p>
+        )}
+      </section>
     </div>
   );
 }

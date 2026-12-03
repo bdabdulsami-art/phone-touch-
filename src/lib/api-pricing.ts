@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware, publicReadMiddleware } from "@/lib/auth/middleware";
 import { assertShopOpen, ownerGate } from "@/lib/api";
+import { notifyOrderStatusChange } from "@/lib/api-push";
 import { num, type ShopPrice } from "@/lib/domain";
 
 /**
@@ -69,6 +70,8 @@ export const setRepairPrice = createServerFn({ method: "POST" })
       returning id
     `;
     if (!updated.length) throw new Error("الحالة اتغيرت. حدّث الصفحة");
+    // إشعار push للعميل إن المحل حدد سعر الإصلاح — best-effort ومش بيرمي أبداً.
+    await notifyOrderStatusChange(data.orderId, context.userId);
     return { ok: true };
   });
 
@@ -107,6 +110,8 @@ export const decidePrice = createServerFn({ method: "POST" })
       returning id
     `;
     if (!updated.length) throw new Error("الحالة اتغيرت. حدّث الصفحة");
+    // إشعار push لصاحب المحل إن العميل وافق/رفض السعر — best-effort ومش بيرمي أبداً.
+    await notifyOrderStatusChange(data.orderId, context.userId);
     return { ok: true };
   });
 
