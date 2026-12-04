@@ -5,7 +5,7 @@ import { setRepairPrice } from "@/lib/api-pricing";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
 import { OrderList } from "@/components/tech-home";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { errMsg, formatWhen, statusLabel, type OrderView } from "@/lib/domain";
+import { errMsg, formatWhen, isTerminalStatus, readyTimeLabel, statusLabel, type OrderView, type ReadyEstimateId } from "@/lib/domain";
 
 export const Route = createFileRoute("/orders/")({ component: OrdersPage });
 
@@ -37,8 +37,14 @@ function OrdersBody() {
   );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // تبويب الطلبات: «الحالي» (كل اللي لسه مفتوح) هو الافتراضي، و«السابقة»
+  // (المكتملة + الملغية + المرفوضة) تبويب جنبه — فلتر على نفس البيانات.
+  const [tab, setTab] = useState<"current" | "previous">("current");
   const isTech = mode === "tech";
   const shopActive = profile.shop?.merchantStatus === "active";
+  const currentOrders = (orders ?? []).filter((o) => !isTerminalStatus(o.status));
+  const previousOrders = (orders ?? []).filter((o) => isTerminalStatus(o.status));
+  const shownOrders = tab === "current" ? currentOrders : previousOrders;
 
   async function loadShopOrders() {
     const data = await getTechBoard();
@@ -60,11 +66,11 @@ function OrdersBody() {
     }
   }
 
-  async function handlePrice(orderId: number, price: number) {
+  async function handlePrice(orderId: number, price: number, estimate?: ReadyEstimateId) {
     setBusy(true);
     setError("");
     try {
-      await setRepairPrice({ data: { orderId, price } });
+      await setRepairPrice({ data: { orderId, price, readyEstimate: estimate } });
       await loadShopOrders();
     } catch (e) {
       if (await leaveIfBlocked(e)) return;
@@ -137,12 +143,38 @@ function OrdersBody() {
     <div className="rise space-y-4">
       <h1 className="text-2xl font-semibold">طلباتي</h1>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
+      <div className="flex gap-2" role="tablist" aria-label="تصنيف الطلبات">
+        {(
+          [
+            ["current", `طلبك الحالي (${currentOrders.length})`],
+            ["previous", `طلباتك السابقة (${previousOrders.length})`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`h-10 flex-1 rounded-md px-3 text-sm font-medium ${tab === id ? "bg-pine text-pine-ink" : "border border-line bg-bg-elev"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       {orders == null && !error ? <div className="h-24 animate-pulse rounded-xl bg-line" /> : null}
       {orders && orders.length === 0 ? (
         <p className="text-sm text-muted">لسه مفيش طلبات. اختار محل من الرئيسية وابدأ بصيانة أو إكسسوار.</p>
       ) : null}
+      {orders && orders.length > 0 && shownOrders.length === 0 ? (
+        <p className="text-sm text-muted">
+          {tab === "current"
+            ? "مفيش طلبات حالية — كل طلباتك خلصت أو اتلغت."
+            : "مفيش طلبات سابقة — الطلبات المكتملة والملغية هتظهر هنا."}
+        </p>
+      ) : null}
       <ul className="space-y-3">
-        {(orders ?? []).map((order) => (
+        {shownOrders.map((order) => (
           <li key={order.id}>
             <Link
               to="/orders/$orderId"
@@ -157,6 +189,9 @@ function OrdersBody() {
                 {order.kind === "repair" ? order.problem : order.shopName}
               </span>
               <span className="mt-2 block text-sm font-medium">{statusLabel(order.status, order.kind)}</span>
+              {order.kind === "repair" && order.expectedReadyAt ? (
+                <span className="mt-1 block text-sm text-pine">{readyTimeLabel(order.expectedReadyAt)}</span>
+              ) : null}
             </Link>
             {order.kind === "accessory" && order.productId != null ? (
               <Link

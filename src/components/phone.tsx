@@ -7,6 +7,7 @@ import { createProfile, getProfile } from "@/lib/api";
 import { AREAS, MERCHANT_BLOCKED, errMsg, type Mode, type Profile } from "@/lib/domain";
 import { safeNext } from "@/lib/return-path";
 import { Alert, AreaSelect, Boot, Button, Field, HouseMark, LegalLinks, TermsConsent, TextInput } from "@/components/ui";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 type Ctx = {
   profile: Profile | null;
@@ -19,6 +20,9 @@ type Ctx = {
 
 const PhoneCtx = createContext<Ctx | null>(null);
 const MODE_KEY = "pt-mode";
+
+/** كود دعوة صديق بيتخزن هنا مؤقتًا من صفحة التسجيل لحد ما البروفايل يكمل. */
+export const REFERRAL_KEY = "pt-referral";
 
 export function PhoneProvider({ children }: { children: ReactNode }) {
   const { user, isPending } = useCurrentUserState();
@@ -133,6 +137,14 @@ function Onboarding() {
   const [address, setAddress] = useState("");
   const [shopName, setShopName] = useState("");
   const [inviteCode, setInviteCode] = useState("");
+  // كود دعوة صديق (اختياري، للعميل بس): بيتعبّى لوحده لو اتكتب في صفحة التسجيل.
+  const [referralCode, setReferralCode] = useState(() => {
+    try {
+      return window.localStorage.getItem(REFERRAL_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [terms, setTerms] = useState(false);
@@ -147,8 +159,13 @@ function Onboarding() {
         data:
           role === "technician"
             ? { role, name, phone, address, area, shopName, discount: 15, inviteCode, acceptedTerms: terms }
-            : { role, name, phone, address, area, shopName, discount: 15, acceptedTerms: terms },
+            : { role, name, phone, address, area, shopName, discount: 15, referralCode, acceptedTerms: terms },
       });
+      try {
+        window.localStorage.removeItem(REFERRAL_KEY);
+      } catch {
+        /* ignore */
+      }
       const next = await ctx.refresh();
       if (next?.shop) ctx.setMode("tech");
     } catch (err) {
@@ -209,6 +226,17 @@ function Onboarding() {
           <Field label="العنوان">
             <TextInput value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address" required />
           </Field>
+          {role === "client" ? (
+            <Field label="كود دعوة صديق (اختياري)">
+              <TextInput
+                value={referralCode}
+                onChange={(e) => setReferralCode(e.target.value)}
+                autoComplete="off"
+                dir="ltr"
+                placeholder="مثال: LM-AB12CD"
+              />
+            </Field>
+          ) : null}
           {role === "technician" ? (
             <>
               <Field label="كود الدعوة">
@@ -306,35 +334,38 @@ export function Shell({ children }: { children: ReactNode }) {
               <span className="block text-xs text-muted">Phone Touch</span>
             </span>
           </Link>
-          {profile?.shop ? (
-            <div className="flex rounded-md border border-line bg-bg-elev p-1">
-              {(
-                [
-                  ["client", "عميل"],
-                  ["tech", "المحل"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={mode === id}
-                  className={`h-8 rounded-sm px-3 text-sm font-medium ${mode === id ? "bg-pine text-pine-ink" : "text-muted"}`}
-                  onClick={() => {
-                    setMode(id);
-                    void navigate({ to: "/" });
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          ) : profile ? (
-            <span className="text-sm text-muted">{profile.area}</span>
-          ) : user ? null : (
-            <Link to="/login" search={{ next: safeNext(here) }} className="text-sm font-medium text-pine">
-              دخول
-            </Link>
-          )}
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            {profile?.shop ? (
+              <div className="flex rounded-md border border-line bg-bg-elev p-1">
+                {(
+                  [
+                    ["client", "عميل"],
+                    ["tech", "المحل"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={mode === id}
+                    className={`h-8 rounded-sm px-3 text-sm font-medium ${mode === id ? "bg-pine text-pine-ink" : "text-muted"}`}
+                    onClick={() => {
+                      setMode(id);
+                      void navigate({ to: "/" });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : profile ? (
+              <span className="text-sm text-muted">{profile.area}</span>
+            ) : user ? null : (
+              <Link to="/login" search={{ next: safeNext(here) }} className="text-sm font-medium text-pine">
+                دخول
+              </Link>
+            )}
+          </div>
         </div>
       </header>
       <main className="mx-auto w-full max-w-xl px-4 pt-4 pb-48">{children}</main>

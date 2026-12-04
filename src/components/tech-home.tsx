@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { RepairPhotosPicker } from "@/components/repair-photos";
+import { ReadyEstimatePicker } from "@/components/ready-estimate";
 import { Link } from "@tanstack/react-router";
 import { addProduct, advanceOrder, deleteProduct, getShopStats, getTechBoard, setDiscount, type ShopStats } from "@/lib/api";
 import { deleteShopPrice, listShopPrices, saveShopPrice, setRepairPrice } from "@/lib/api-pricing";
@@ -10,12 +11,16 @@ import {
   DISCOUNTS,
   actionLabel,
   errMsg,
+  formatAppointment,
   formatMoney,
   formatWhen,
+  isTerminalStatus,
+  readyTimeLabel,
   statusLabel,
   techMoves,
   type OrderView,
   type Product,
+  type ReadyEstimateId,
   type ShopPrice,
 } from "@/lib/domain";
 
@@ -209,11 +214,11 @@ export function TechHome() {
               setBusy(false);
             }
           }}
-          onPrice={async (orderId, price) => {
+          onPrice={async (orderId, price, estimate) => {
             setBusy(true);
             setError("");
             try {
-              await setRepairPrice({ data: { orderId, price } });
+              await setRepairPrice({ data: { orderId, price, readyEstimate: estimate } });
               await load();
               await loadStats();
             } catch (e) {
@@ -345,13 +350,44 @@ export function OrderList({
   orders: OrderView[] | null;
   busy: boolean;
   onAct: (id: number, next: string, repairImages?: string[]) => Promise<void>;
-  onPrice: (id: number, price: number) => Promise<void>;
+  onPrice: (id: number, price: number, estimate?: ReadyEstimateId) => Promise<void>;
 }) {
+  // تبويب الطلبات للمحل زي العميل: «الحالية» (لسه مفتوحة) و«السابقة»
+  // (المكتملة + الملغية + المرفوضة) — فلتر على نفس البيانات.
+  const [tab, setTab] = useState<"current" | "previous">("current");
   if (orders == null) return <div className="h-28 animate-pulse rounded-xl bg-line" />;
   if (!orders.length) return <p className="text-sm text-muted">لسه مفيش طلبات. لما عميل يطلب صيانة أو إكسسوار، هيظهر هنا.</p>;
+  const currentOrders = orders.filter((o) => !isTerminalStatus(o.status));
+  const previousOrders = orders.filter((o) => isTerminalStatus(o.status));
+  const shown = tab === "current" ? currentOrders : previousOrders;
   return (
+    <div className="space-y-3">
+      <div className="flex gap-2" role="tablist" aria-label="تصنيف الطلبات">
+        {(
+          [
+            ["current", `الحالية (${currentOrders.length})`],
+            ["previous", `السابقة (${previousOrders.length})`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`h-10 flex-1 rounded-md px-3 text-sm font-medium ${tab === id ? "bg-pine text-pine-ink" : "border border-line bg-bg-elev"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 ? (
+        <p className="text-sm text-muted">
+          {tab === "current" ? "مفيش طلبات حالية." : "مفيش طلبات سابقة — الطلبات المكتملة والملغية هتظهر هنا."}
+        </p>
+      ) : null}
     <ul className="space-y-3">
-      {orders.map((order) => {
+      {shown.map((order) => {
         const moves = techMoves(order.serviceType, order.status, order.kind);
         return (
           <li
@@ -376,6 +412,9 @@ export function OrderList({
                   {` · ${order.serviceType === "delivery" ? "دليفري" : "حضور للمحل"}`}
                 </p>
                 {order.kind === "repair" ? <p className="mt-1 text-sm">{order.problem}</p> : null}
+                {order.kind === "repair" && order.appointmentDay ? (
+                  <p className="mt-1 text-sm font-medium">الموعد المحجوز: {formatAppointment(order.appointmentDay, order.appointmentTime)}</p>
+                ) : null}
               </div>
             </div>
             <p className="text-sm font-medium">
@@ -386,9 +425,12 @@ export function OrderList({
                 </span>
               ) : null}
             </p>
+            {order.kind === "repair" && order.expectedReadyAt ? (
+              <p className="text-sm text-pine">{readyTimeLabel(order.expectedReadyAt)}</p>
+            ) : null}
             <p className="text-xs text-subtle">{formatWhen(order.createdAt)}</p>
             {order.kind === "repair" && (order.status === "accepted" || order.status === "courier_pickup") ? (
-              <PriceForm busy={busy} onSubmit={(price) => void onPrice(order.id, price)} />
+              <PriceForm busy={busy} onSubmit={(price, estimate) => void onPrice(order.id, price, estimate)} />
             ) : null}
             {order.kind === "repair" && order.status === "price_set" ? (
               <p className="text-sm text-muted">
@@ -427,11 +469,13 @@ export function OrderList({
         );
       })}
     </ul>
+    </div>
   );
 }
 
-function PriceForm({ busy, onSubmit }: { busy: boolean; onSubmit: (price: number) => void }) {
+function PriceForm({ busy, onSubmit }: { busy: boolean; onSubmit: (price: number, estimate?: ReadyEstimateId) => void }) {
   const [value, setValue] = useState("");
+  const [estimate, setEstimate] = useState<ReadyEstimateId>("later");
   const [error, setError] = useState("");
   return (
     <form
@@ -444,7 +488,7 @@ function PriceForm({ busy, onSubmit }: { busy: boolean; onSubmit: (price: number
           return;
         }
         setError("");
-        onSubmit(price);
+        onSubmit(price, estimate);
       }}
     >
       <Field label="سعر الإصلاح (جنيه)">
@@ -456,6 +500,7 @@ function PriceForm({ busy, onSubmit }: { busy: boolean; onSubmit: (price: number
           required
         />
       </Field>
+      <ReadyEstimatePicker value={estimate} onChange={setEstimate} disabled={busy} />
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <Button type="submit" disabled={busy}>
         ابعت السعر للعميل

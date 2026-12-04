@@ -42,6 +42,13 @@ export const Route = createRootRoute({
         <HeadContent />
       </head>
       <body>
+        {/* الوضع الليلي قبل أي رسم: بيقرأ الاختيار المحفوظ قبل ما الصفحة
+            تترسم، عشان ما يحصلش وميض من الفاتح للغامق. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(localStorage.getItem("pt-theme")==="dark"){document.documentElement.classList.add("dark")}}catch(e){}})();`,
+          }}
+        />
         <PreviewHostBridge />
         <PwaRegister />
         <AppPushInit />

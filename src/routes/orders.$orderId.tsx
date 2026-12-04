@@ -3,7 +3,8 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { Check, ChevronRight } from "lucide-react";
 import { addReview, advanceOrder, getOrder } from "@/lib/api";
 import { RepairPhotosPicker } from "@/components/repair-photos";
-import { decidePrice, setRepairPrice } from "@/lib/api-pricing";
+import { ReadyEstimatePicker } from "@/components/ready-estimate";
+import { decidePrice, setReadyTime, setRepairPrice } from "@/lib/api-pricing";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
 import { Alert, Button, ConfirmDialog, Field, PhoneActions, ShopPhoto, Stars, TextArea, TextInput } from "@/components/ui";
 import { DirectionsLink, GoogleMapEmbed } from "@/components/pin-map";
@@ -12,12 +13,15 @@ import {
   displayStatus,
   errMsg,
   flowOf,
+  formatAppointment,
   formatMoney,
   formatWhen,
   phoneOk,
+  readyTimeLabel,
   statusLabel,
   techMoves,
   type OrderView,
+  type ReadyEstimateId,
 } from "@/lib/domain";
 
 export const Route = createFileRoute("/orders/$orderId")({ component: TrackPage });
@@ -34,7 +38,11 @@ function priceLine(order: OrderView) {
       order.couponCode && order.discountEgp != null
         ? ` · كوبون ${order.couponCode} — خصم ${formatMoney(order.discountEgp)}`
         : "";
-    return order.price != null ? ` · المنتج ${formatMoney(order.price)}${coupon}` : coupon;
+    const points =
+      order.pointsRedeemed != null && order.pointsRedeemed > 0
+        ? ` · نقاط لمسة — خصم ${formatMoney(order.pointsRedeemed)}`
+        : "";
+    return order.price != null ? ` · المنتج ${formatMoney(order.price)}${coupon}${points}` : `${coupon}${points}`;
   }
   return order.price != null
     ? ` · سعر الإصلاح ${formatMoney(order.price)}`
@@ -143,6 +151,7 @@ function TrackBody() {
   const [stars, setStars] = useState(5);
   const [comment, setComment] = useState("");
   const [priceInput, setPriceInput] = useState("");
+  const [priceEstimate, setPriceEstimate] = useState<ReadyEstimateId>("later");
   const [repairUrls, setRepairUrls] = useState<string[]>([]);
   // الحوار اللي بيأكد الإلغاء: null = مقفول، "cancel" = إلغاء طلب معلّق،
   // "reject-price" = رفض سعر الإصلاح وإلغاء الطلب.
@@ -195,7 +204,7 @@ function TrackBody() {
     setBusy(true);
     setError("");
     try {
-      await setRepairPrice({ data: { orderId: order.id, price } });
+      await setRepairPrice({ data: { orderId: order.id, price, readyEstimate: priceEstimate } });
       setPriceInput("");
       await load();
     } catch (e) {
@@ -326,6 +335,28 @@ function TrackBody() {
         </ol>
       )}
 
+      {order.kind === "repair" && order.appointmentDay ? (
+        <section className="space-y-1 rounded-xl border border-line bg-bg-elev p-4">
+          <h2 className="font-semibold">موعد الصيانة المحجوز</h2>
+          <p className="text-sm font-medium">{formatAppointment(order.appointmentDay, order.appointmentTime)}</p>
+          <p className="text-xs text-muted">العميل حجز المعاد ده — لو مش مناسب، بلّغه على واتساب.</p>
+        </section>
+      ) : null}
+
+      {order.kind === "repair" && !stopped ? (
+        <section className="space-y-1 rounded-xl border border-line bg-bg-elev p-4">
+          <h2 className="font-semibold">وقت الاستلام المتوقع</h2>
+          {order.expectedReadyAt ? (
+            <>
+              <p className="text-sm font-medium text-pine">{readyTimeLabel(order.expectedReadyAt)}</p>
+              <p className="text-xs text-muted">وقت تقريبي، والمحل ممكن يعدّله بعد الفحص.</p>
+            </>
+          ) : (
+            <p className="text-sm text-muted">المحل هحدد الوقت بعد الفحص.</p>
+          )}
+        </section>
+      ) : null}
+
       {order.kind === "repair" && order.status === "price_set" && isClient && !stopped ? (
         <section className="space-y-3 rounded-xl border border-line bg-bg-elev p-4">
           <h2 className="font-semibold">سعر الإصلاح</h2>
@@ -368,10 +399,15 @@ function TrackBody() {
               required
             />
           </Field>
+          <ReadyEstimatePicker value={priceEstimate} onChange={setPriceEstimate} disabled={busy} />
           <Button type="submit" disabled={busy}>
             ابعت السعر للعميل
           </Button>
         </form>
+      ) : null}
+
+      {order.kind === "repair" && canDrive && (order.status === "price_set" || order.status === "repairing") ? (
+        <ReadyTimeEditBox order={order} disabled={busy} onSaved={() => void load()} />
       ) : null}
 
 
@@ -476,5 +512,59 @@ function TrackBody() {
         />
       ) : null}
     </div>
+  );
+}
+
+/** تعديل الوقت المتوقع للاستلام بعد ما السعر اتحدد (المحل بس) — زرار الحفظ
+ * بيتفعل بس بعد ما المحل يختار وقت، عشان ما يمسحش الوقت الحالي بالغلط. */
+function ReadyTimeEditBox({
+  order,
+  disabled,
+  onSaved,
+}: {
+  order: OrderView;
+  disabled: boolean;
+  onSaved: () => void;
+}) {
+  const [estimate, setEstimate] = useState<ReadyEstimateId>("later");
+  const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  return (
+    <section className="space-y-3 rounded-xl border border-line bg-bg-elev p-4">
+      <h2 className="font-semibold">عدّل الوقت المتوقع للاستلام</h2>
+      {order.expectedReadyAt ? (
+        <p className="text-sm text-muted">الوقت الحالي: {readyTimeLabel(order.expectedReadyAt)}</p>
+      ) : null}
+      <ReadyEstimatePicker
+        value={estimate}
+        onChange={(id) => {
+          setEstimate(id);
+          setTouched(true);
+        }}
+        disabled={disabled || busy}
+      />
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {note ? <p className="text-sm text-pine">{note}</p> : null}
+      <Button
+        disabled={disabled || busy || !touched}
+        onClick={() => {
+          setBusy(true);
+          setError("");
+          setNote("");
+          void setReadyTime({ data: { orderId: order.id, readyEstimate: estimate } })
+            .then(() => {
+              setNote("اتحفظ الوقت المتوقع");
+              setTouched(false);
+              onSaved();
+            })
+            .catch((e) => setError(errMsg(e)))
+            .finally(() => setBusy(false));
+        }}
+      >
+        حفظ الوقت
+      </Button>
+    </section>
   );
 }

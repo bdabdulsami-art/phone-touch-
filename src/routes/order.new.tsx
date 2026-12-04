@@ -1,11 +1,11 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Camera, ChevronRight, MapPin, ShieldAlert, Store, Truck } from "lucide-react";
-import { createOrder, getShop } from "@/lib/api";
+import { createOrder, getMyPoints, getShop } from "@/lib/api";
 import { Gate, Shell } from "@/components/phone";
 import { Alert, Button, TextArea, TextInput } from "@/components/ui";
 import { PinMap } from "@/components/pin-map";
-import { DELIVERY_FEE, errMsg, formatMoney, type Product, type ServiceType, type Shop } from "@/lib/domain";
+import { APPOINTMENT_SLOTS, DELIVERY_FEE, errMsg, formatMoney, type Product, type ServiceType, type Shop } from "@/lib/domain";
 import { ASYUT, readGps } from "@/lib/geo";
 import { fileToJpeg } from "@/lib/image";
 import { dataUrlToFile, isNativeApp, takeNativePhoto } from "@/lib/native";
@@ -42,6 +42,14 @@ function normalizeCoupon(value: string): string {
     .toUpperCase();
 }
 
+/** تاريخ محلي YYYY-MM-DD من غير مشاكل المنطقة الزمنية (toISOString بتوقيت UTC). */
+function localDateStr(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function OrderPage() {
   return (
     <Gate>
@@ -63,6 +71,13 @@ function OrderBody() {
   const [service, setService] = useState<ServiceType>("delivery");
   const [qty, setQty] = useState(qtyParam ?? 1);
   const [coupon, setCoupon] = useState("");
+  // حجز موعد صيانة (اختياري، للصيانة بس): يوم + خانة وقت.
+  const [apptDay, setApptDay] = useState("");
+  const [apptSlot, setApptSlot] = useState("");
+  // نقاط لمسة (للإكسسوارات بس): الرصيد بيتحمل لما يكون فيه منتج.
+  const [pointsBalance, setPointsBalance] = useState(0);
+  const [usePoints, setUsePoints] = useState(false);
+  const [pointsInput, setPointsInput] = useState("");
   const [images, setImages] = useState<string[]>([]);
   const [mapShown, setMapShown] = useState(true);
   const [share, setShare] = useState(false);
@@ -87,6 +102,22 @@ function OrderBody() {
       cancel = true;
     };
   }, [shopId, productId]);
+
+  // رصيد النقاط للمعاينة بس — الخادم هو اللي بيتحقق منه عند تأكيد الطلب.
+  useEffect(() => {
+    if (!productId) return;
+    let cancel = false;
+    getMyPoints()
+      .then((data) => {
+        if (!cancel) setPointsBalance(data.balance);
+      })
+      .catch(() => {
+        if (!cancel) setPointsBalance(0);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [productId]);
 
   const accessory = Boolean(product);
 
@@ -135,6 +166,25 @@ function OrderBody() {
       setError("صوّر وش الجهاز وضهره على الأقل — صورتين");
       return;
     }
+    if (!accessory && apptDay && !apptSlot) {
+      setError("اختار وقت الموعد");
+      return;
+    }
+    if (accessory && couponApplied && usePoints) {
+      setError("اختار خصم واحد: الكوبون أو النقاط");
+      return;
+    }
+    if (accessory && usePoints) {
+      const n = Math.round(Number(pointsInput));
+      if (!Number.isFinite(n) || n < 10) {
+        setError("أقل استبدال 10 نقاط");
+        return;
+      }
+      if (n > pointsBalance) {
+        setError("نقاطك مش كفاية");
+        return;
+      }
+    }
     setBusy(true);
     setError("");
     try {
@@ -149,6 +199,9 @@ function OrderBody() {
           model: accessory ? "" : model,
           serviceType: service,
           couponCode: couponApplied ? "LAMSA10" : undefined,
+          appointmentDay: !accessory && apptDay ? apptDay : undefined,
+          appointmentTime: !accessory && apptDay && apptSlot ? apptSlot : undefined,
+          pointsToRedeem: accessory && usePoints ? Math.round(Number(pointsInput)) : undefined,
           deviceImage: images[0] || undefined,
           deviceImages: images,
           shareLocation: share,
@@ -177,7 +230,13 @@ function OrderBody() {
   const couponCode = normalizeCoupon(coupon);
   const couponApplied = accessory && couponCode === "LAMSA10";
   const discount = couponApplied ? Math.min(50, Math.floor(goods * 10 / 100)) : 0;
-  const totalKnown = goods - discount + (delivery ? DELIVERY_FEE : 0);
+  // استبدال النقاط: كل 10 نقاط = 10 ج.م من سعر البضاعة، أقل حاجة 10 نقاط،
+  // ومن غير كوبون — المعاينة هنا والتحقق النهائي في الخادم.
+  const pointsMax = Math.min(pointsBalance, goods);
+  const pointsValue = usePoints ? Math.round(Number(pointsInput)) || 0 : 0;
+  const pointsDiscount = usePoints && pointsValue >= 10 ? Math.min(pointsValue, goods) : 0;
+  const discountConflict = accessory && couponApplied && usePoints;
+  const totalKnown = goods - discount - pointsDiscount + (delivery ? DELIVERY_FEE : 0);
 
   return (
     <form className="rise space-y-5" onSubmit={(e) => void submit(e)}>
@@ -318,6 +377,36 @@ function OrderBody() {
             placeholder="مثال: الشاشة مكسورة والجهاز مش بيفتح"
             required
           />
+          <div className="space-y-2 rounded-xl border border-line bg-bg-elev p-4">
+            <p className="text-sm font-medium">احجز موعد للصيانة (اختياري)</p>
+            <p className="text-xs text-muted">اختار اليوم والوقت اللي يناسبك تروح فيهم المحل — من النهاردة لحد ١٤ يوم.</p>
+            <input
+              type="date"
+              value={apptDay}
+              min={localDateStr(new Date())}
+              max={localDateStr(new Date(Date.now() + 14 * 86400000))}
+              onChange={(e) => {
+                setApptDay(e.target.value);
+                setApptSlot("");
+              }}
+              className="h-11 w-full rounded-md border border-line bg-bg px-3 text-sm"
+            />
+            {apptDay ? (
+              <div className="flex flex-wrap gap-2">
+                {APPOINTMENT_SLOTS.map((slot) => (
+                  <button
+                    key={slot}
+                    type="button"
+                    aria-pressed={apptSlot === slot}
+                    onClick={() => setApptSlot(slot)}
+                    className={`h-10 rounded-md px-3 text-sm font-medium ${apptSlot === slot ? "bg-pine text-pine-ink" : "border border-line bg-bg"}`}
+                  >
+                    {slot}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </>
       )}
 
@@ -377,8 +466,50 @@ function OrderBody() {
             )}
           </div>
         ) : null}
+        {accessory && pointsBalance >= 10 ? (
+          <div className="mt-3 space-y-2 border-t border-line pt-3">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                className="size-4"
+                checked={usePoints}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setUsePoints(next);
+                  if (next && !pointsInput) setPointsInput(String(Math.min(pointsBalance, goods)));
+                }}
+              />
+              استخدم نقاط لمسة (عندك {pointsBalance} نقطة)
+            </label>
+            {usePoints ? (
+              <>
+                <TextInput
+                  inputMode="numeric"
+                  value={pointsInput}
+                  onChange={(e) => setPointsInput(e.target.value)}
+                  placeholder="عدد النقاط"
+                />
+                <p className="text-xs text-muted">
+                  كل 10 نقاط = 10 ج.م خصم من سعر المنتج، أقل حاجة 10 نقاط، وأقصى حاجة {pointsMax} نقطة.
+                </p>
+              </>
+            ) : null}
+            {discountConflict ? (
+              <p className="text-xs text-danger">اختار خصم واحد: الكوبون أو النقاط.</p>
+            ) : null}
+          </div>
+        ) : null}
         <p className="mt-1">{delivery ? `توصيل ${formatMoney(DELIVERY_FEE)}` : "من غير توصيل"}</p>
-        {accessory ? <p>الخصم: {couponApplied ? `−${formatMoney(discount)}` : "—"}</p> : null}
+        {accessory ? (
+          <p>
+            الخصم:{" "}
+            {couponApplied
+              ? `−${formatMoney(discount)} (كوبون)`
+              : pointsDiscount > 0
+                ? `−${formatMoney(pointsDiscount)} (نقاط)`
+                : "—"}
+          </p>
+        ) : null}
         {accessory ? <p className="mt-2 font-semibold tabular-nums">المطلوب الآن {formatMoney(totalKnown)}</p> : null}
       </div>
       <label className="flex items-start gap-3 rounded-xl border border-line bg-bg-elev p-4 text-sm">
@@ -421,7 +552,7 @@ function OrderBody() {
       ) : null}
       {geoNote ? <p className="text-sm text-muted">{geoNote}</p> : null}
       <Alert>{error}</Alert>
-      <Button type="submit" className="w-full" disabled={busy || (!accessory && images.length < 2) || (share && !pos)}>
+      <Button type="submit" className="w-full" disabled={busy || (!accessory && images.length < 2) || (share && !pos) || discountConflict}>
         {busy ? "بنبعت الطلب..." : "تأكيد الطلب"}
       </Button>
     </form>

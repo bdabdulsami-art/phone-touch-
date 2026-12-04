@@ -146,7 +146,71 @@ export type OrderView = {
   shopPublic: boolean;
   ownedShop: boolean;
   review: null | { stars: number; comment: string };
+  /** الوقت المتوقع لاستلام الجهاز (ISO) — null يعني المحل لسه ما حددوش. */
+  expectedReadyAt: string | null;
+  /** يوم موعد الصيانة المحجوز (YYYY-MM-DD) — null يعني من غير حجز. */
+  appointmentDay: string | null;
+  /** خانة وقت موعد الصيانة (مثال: "٤ م") — null يعني من غير حجز. */
+  appointmentTime: string | null;
+  /** نقاط لمسة اللي اتخصمت من الطلب ده — null/0 يعني مفيش استبدال. */
+  pointsRedeemed: number | null;
 };
+
+/** الحالات النهائية للطلب: مفيش خطوة بعدها — بتروح تبويب «طلباتك السابقة». */
+export const TERMINAL_STATUSES = ["completed", "cancelled", "rejected"] as const;
+
+export function isTerminalStatus(status: string): boolean {
+  return (TERMINAL_STATUSES as readonly string[]).includes(status);
+}
+
+/** اختيارات الوقت المتوقع لاستلام الجهاز — المحل بيختار واحد لما يحدد
+ * السعر (بعد الفحص) أو يعدّله بعد كده. "later" = «هحدد بعد الفحص» (null). */
+export const READY_ESTIMATES = [
+  { id: "1h", label: "خلال ساعة" },
+  { id: "2h", label: "خلال ساعتين" },
+  { id: "4h", label: "خلال ٤ ساعات" },
+  { id: "tomorrow", label: "بكرة" },
+  { id: "later", label: "هحدد بعد الفحص" },
+] as const;
+
+export type ReadyEstimateId = (typeof READY_ESTIMATES)[number]["id"];
+
+/** خانات وقت حجز موعد الصيانة — نفس القائمة في نموذج الطلب وفي الخادم. */
+export const APPOINTMENT_SLOTS = ["١٠ ص", "١٢ م", "٢ م", "٤ م", "٦ م", "٨ م"] as const;
+
+/** لابل الوقت المتوقع للاستلام: «جهازك هيبقى جاهز خلال ساعتين · حوالي 12:30 م»
+ * أو «بكرة · حوالي …» أو null لو مفيش وقت متحدد أو التاريخ مش صالح. */
+export function readyTimeLabel(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const time = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(d);
+  const diffMs = d.getTime() - Date.now();
+  if (diffMs <= 0) return `الوقت المتوقع عدى · كان حوالي ${time} — اسأل المحل`;
+  const diffH = diffMs / 3600000;
+  if (diffH < 24) {
+    const h = Math.max(1, Math.round(diffH));
+    const within = h === 1 ? "خلال ساعة" : h === 2 ? "خلال ساعتين" : `خلال ${h} ساعات`;
+    return `جهازك هيبقى جاهز ${within} · حوالي ${time}`;
+  }
+  return `جهازك هيبقى جاهز بكرة · حوالي ${time}`;
+}
+
+/** لابل موعد الصيانة المحجوز: «الأربعاء ١٠ ديسمبر · ٤ م» أو null. */
+export function formatAppointment(day: string | null, time: string | null): string | null {
+  if (!day) return null;
+  const d = new Date(`${day}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return time ?? day;
+  const date = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(d);
+  return time ? `${date} · ${time}` : date;
+}
 
 const FLOW: Record<ServiceType, string[]> = {
   delivery: ["pending", "courier_pickup", "repairing", "courier_return", "completed"],

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { UserButton } from "@/lib/auth/gates";
-import { getMyDeletionRequest, requestAccountDeletion, saveShop, saveShopLocation, updateProfile, uploadShopImage, uploadWorkPhoto } from "@/lib/api";
+import { getMyDeletionRequest, getMyPoints, requestAccountDeletion, saveShop, saveShopLocation, updateProfile, uploadShopImage, uploadWorkPhoto } from "@/lib/api";
+import type { PointsLedgerRow } from "@/lib/api";
 import {
   deletePushSubscription,
   getPushPublicKey,
@@ -15,6 +16,7 @@ import {
   unsubscribeAppPush,
 } from "@/lib/app-push";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { PinMap } from "@/components/pin-map";
 import { getServiceWorkerRegistration } from "@/components/pwa-register";
 import { Alert, AreaSelect, Button, Field, ShopPhoto, TextInput } from "@/components/ui";
@@ -282,10 +284,107 @@ function AccountBody() {
       </section>
       {note ? <p className="text-sm text-pine">{note}</p> : null}
       <Alert>{error}</Alert>
+      <PointsSection />
+      <section className="space-y-2 rounded-xl border border-line p-4">
+        <h2 className="font-semibold">المظهر</h2>
+        <p className="text-sm text-muted">الوضع الليلي نسخة غامقة من الأزرق والأبيض — الاختيار بيتحفظ على الجهاز ده.</p>
+        <ThemeToggle showLabel />
+      </section>
       <PushNotificationsSection />
       <DeletionRequest />
       <UserButton />
     </div>
+  );
+}
+
+const POINTS_REASON_LABEL: Record<string, string> = {
+  order_completed: "طلب مكتمل",
+  referral_inviter: "دعوة صديق — مكافأتك كداعي",
+  referral_invitee: "دعوة صديق — مكافأتك",
+  redeem: "استبدال نقاط في طلب",
+};
+
+/** نقاط لمسة + كود الدعوة — الرصيد والسجل والكود بييجوا من الخادم. */
+function PointsSection() {
+  const [data, setData] = useState<{ balance: number; code: string | null; ledger: PointsLedgerRow[] } | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancel = false;
+    getMyPoints()
+      .then((res) => {
+        if (!cancel) setData(res);
+      })
+      .catch((e) => {
+        if (!cancel) setError(errMsg(e));
+      });
+    return () => {
+      cancel = true;
+    };
+  }, []);
+
+  const waText = data?.code
+    ? `جرّب تطبيق لمسة لصيانة الموبايل — اطلب صيانة أو إكسسوار من أقرب محل بخصم واضح. سجّل بكود الدعوة بتاعي ${data.code} وهناخد إحنا الاتنين 10 نقاط لما تكمل أول طلب.`
+    : "";
+
+  return (
+    <section className="space-y-3 rounded-xl border border-line bg-bg-elev p-4">
+      <h2 className="font-semibold">نقاط لمسة</h2>
+      {data == null ? (
+        error ? (
+          <p className="text-sm text-danger">{error}</p>
+        ) : (
+          <div className="h-12 animate-pulse rounded-md bg-line" />
+        )
+      ) : (
+        <>
+          <p className="text-sm">
+            رصيدك:{" "}
+            <span className="text-lg font-semibold tabular-nums">{data.balance}</span>{" "}
+            نقطة
+          </p>
+          <p className="text-sm text-muted">
+            نقطة لكل طلب مكتمل (صيانة أو إكسسوار). 10 نقاط = 10 ج.م خصم على الإكسسوارات، وأقل استبدال 10 نقاط.
+          </p>
+          {data.ledger.length ? (
+            <ul className="space-y-1 text-sm">
+              {data.ledger.map((row, i) => (
+                <li key={`${row.createdAt}-${i}`} className="flex justify-between gap-3">
+                  <span className="text-muted">{POINTS_REASON_LABEL[row.reason] ?? row.reason}</span>
+                  <span className={`font-medium tabular-nums ${row.points > 0 ? "text-pine" : "text-danger"}`}>
+                    {row.points > 0 ? `+${row.points}` : row.points}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">لسه مفيش نقاط — كمّل أول طلب وهتاخد نقطة.</p>
+          )}
+        </>
+      )}
+      {data?.code ? (
+        <div className="space-y-2 border-t border-line pt-3">
+          <h3 className="font-semibold">ادعُ صاحبك</h3>
+          <p className="text-sm text-muted">
+            صاحبك يسجّل بكودك، ولما يكمل أول طلب هتاخدوا إنتوا الاتنين 10 نقاط.
+          </p>
+          <p className="text-sm">
+            كود الدعوة بتاعك:{" "}
+            <span className="font-semibold" dir="ltr">
+              {data.code}
+            </span>
+          </p>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(waText)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-11 items-center justify-center rounded-md bg-pine px-4 text-sm font-medium text-pine-ink"
+          >
+            شارك الكود على واتساب
+          </a>
+        </div>
+      ) : null}
+    </section>
   );
 }
 

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { authClient, authEnabled } from "@/lib/auth/client";
+import { REFERRAL_KEY } from "@/components/phone";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { errMsg } from "@/lib/domain";
 import { safeNext } from "@/lib/return-path";
@@ -34,6 +35,8 @@ function RegisterClientPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // كود دعوة صديق (اختياري): بيتخزن مؤقتًا وبيتطبق لما البروفايل يكمل.
+  const [referralCode, setReferralCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [terms, setTerms] = useState(false);
@@ -51,6 +54,14 @@ function RegisterClientPage() {
     setBusy(true);
     setError("");
     try {
+      // كود الدعوة بيتخزن قبل التسجيل، وبيتطبق لما البروفايل يكمل بعد كده.
+      try {
+        const code = referralCode.trim().toUpperCase();
+        if (code) window.localStorage.setItem(REFERRAL_KEY, code);
+        else window.localStorage.removeItem(REFERRAL_KEY);
+      } catch {
+        /* ignore */
+      }
       const result = await authClient.signUp.email({
         email,
         password,
@@ -93,6 +104,18 @@ function RegisterClientPage() {
               minLength={8}
               required
             />
+          </Field>
+          <Field label="كود دعوة صديق (اختياري)">
+            <TextInput
+              value={referralCode}
+              onChange={(e) => setReferralCode(e.target.value)}
+              autoComplete="off"
+              dir="ltr"
+              placeholder="مثال: LM-AB12CD"
+            />
+            <p className="mt-1 text-xs text-muted">
+              لو صاحبك دعاك، اكتب كوده هنا — هتاخدوا إنتوا الاتنين 10 نقاط لما تكمل أول طلب.
+            </p>
           </Field>
           <TermsConsent checked={terms} onChange={setTerms} />
           <Button type="submit" className="w-full" disabled={busy || !terms}>

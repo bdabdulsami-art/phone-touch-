@@ -285,6 +285,35 @@ export function ClientHome() {
       </div>
 
       <section className="space-y-3">
+        <h2 className="text-lg font-semibold">عروض النهاردة</h2>
+        <p className="text-sm text-muted">أعلى خصومات الصيانة النهاردة — الخصم مكتوب قبل الطلب.</p>
+        {shops != null && shops.length === 0 ? <p className="text-sm text-muted">لا توجد عروض الآن</p> : null}
+        {(shops ?? []).length > 0 ? (
+          <div className="scroller -mx-4 flex gap-3 overflow-x-auto px-4">
+            {[...(shops ?? [])]
+              .sort((a, b) => b.discount - a.discount || a.id - b.id)
+              .slice(0, 8)
+              .map((shop) => (
+                <Link
+                  key={shop.id}
+                  to="/shop/$shopId"
+                  params={{ shopId: String(shop.id) }}
+                  className="w-40 shrink-0 overflow-hidden rounded-xl border border-line bg-bg-elev"
+                >
+                  <ShopPhoto src={shop.imageUrl} alt="" className="aspect-square w-full object-cover" />
+                  <div className="space-y-1 p-3">
+                    <p className="line-clamp-2 text-sm font-medium">{shop.shopName}</p>
+                    <p className="text-xs text-muted">{shop.area}</p>
+                    <Discount value={shop.discount} />
+                  </div>
+                </Link>
+              ))}
+            <span aria-hidden className="w-1 shrink-0" />
+          </div>
+        ) : null}
+      </section>
+
+      <section className="space-y-3">
         <h2 className="text-lg font-semibold">عروض الإكسسوارات</h2>
         {shops != null && deals.length === 0 ? <p className="text-sm text-muted">لا توجد عروض الآن</p> : null}
         {deals.length > 0 ? (

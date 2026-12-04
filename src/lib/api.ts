@@ -3,6 +3,7 @@ import { getSql } from "@/lib/db";
 import { authMiddleware, publicReadMiddleware } from "@/lib/auth/middleware";
 import { notifyOrderStatusChange } from "@/lib/api-push";
 import {
+  APPOINTMENT_SLOTS,
   DELIVERY_FEE,
   DISCOUNTS,
   MERCHANT_BLOCKED,
@@ -368,6 +369,10 @@ type OrderSql = {
   owner_user_id: string | null;
   review_stars: number | null;
   review_comment: string | null;
+  expected_ready_at: string | null;
+  appointment_day: string | null;
+  appointment_time: string | null;
+  points_redeemed: number | string | null;
 };
 
 function mapOrder(row: OrderSql, userId: string, withImage: boolean): OrderView {
@@ -425,6 +430,10 @@ function mapOrder(row: OrderSql, userId: string, withImage: boolean): OrderView 
       row.review_stars == null
         ? null
         : { stars: num(row.review_stars), comment: row.review_comment ?? "" },
+    expectedReadyAt: row.expected_ready_at ?? null,
+    appointmentDay: row.appointment_day ?? null,
+    appointmentTime: row.appointment_time ?? null,
+    pointsRedeemed: row.points_redeemed == null ? null : num(row.points_redeemed),
   };
 }
 
@@ -514,7 +523,9 @@ export const createProfile = createServerFn({ method: "POST" })
     const discount = role === "technician" ? discountOf(body.discount ?? 15) : 15;
     const inviteCode = role === "technician" ? inviteOf(body.inviteCode) : "";
     if (role === "technician" && shopName.length < 2) throw new Error("اكتب اسم المحل");
-    return { role, name, phone, address, area, shopName, discount, inviteCode, termsVersion: consentOf(body.acceptedTerms).version };
+    // كود دعوة صديق (اختياري، للعميل بس): بيتوحّد قبل الحفظ.
+    const referralCode = text(body.referralCode, 20).toUpperCase().replace(/\s+/g, "");
+    return { role, name, phone, address, area, shopName, discount, inviteCode, referralCode, termsVersion: consentOf(body.acceptedTerms).version };
   })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
@@ -533,8 +544,29 @@ export const createProfile = createServerFn({ method: "POST" })
         throw err;
       }
     }
+    // كود دعوة صديق: بيتسجل في referred_by لو الكود موجود وبتاع حد تاني.
+    // الكود الغلط بيرجع خطأ واضح للمستخدم؛ أي خطأ تاني (مثلاً عمود لسه
+    // مش موجود) بيتجاهل لأن الدعوة اختيارية ومش لازم توقف التسجيل.
+    if (data.role === "client" && data.referralCode) {
+      try {
+        await applyReferralCode(sql, context.userId, data.referralCode);
+      } catch (e) {
+        if (e instanceof Error && e.message.startsWith("كود الدعوة")) throw e;
+      }
+    }
     return { ok: true };
   });
+
+/** ربط حساب جديد بكود دعوة صديق: الكود لازم يكون موجود وبتاع حد تاني. */
+async function applyReferralCode(sql: Sql, userId: string, code: string) {
+  const rows = await sql<{ user_id: string }>`
+    select user_id from profiles where referral_code = ${code}
+  `;
+  const inviter = rows[0];
+  if (!inviter) throw new Error("كود الدعوة مش صحيح — اتأكد من الكود");
+  if (inviter.user_id === userId) throw new Error("كود الدعوة ده بتاعك");
+  await sql`update profiles set referred_by = ${code} where user_id = ${userId}`;
+}
 
 export const updateProfile = createServerFn({ method: "POST" })
  .validator((input: unknown) => {
@@ -783,6 +815,113 @@ export const toggleFavorite = createServerFn({ method: "POST" })
     return { favorited: true };
   });
 
+/** كود دعوة جديد: LM- + ٦ حروف/أرقام من غير الحروف الملتبسة (0/O/1/I). */
+function newReferralCode(): string {
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  let code = "LM-";
+  for (let i = 0; i < 6; i += 1) {
+    code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return code;
+}
+
+/** كود الدعوة بتاع المستخدم — بيتولد ويتحفظ عند أول قراءة لو مش موجود. */
+async function ensureReferralCode(sql: Sql, userId: string): Promise<string | null> {
+  const rows = await sql<{ referral_code: string | null }>`
+    select referral_code from profiles where user_id = ${userId}
+  `;
+  if (!rows.length) return null;
+  const existing = rows[0]?.referral_code?.trim();
+  if (existing) return existing;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const code = newReferralCode();
+    try {
+      const updated = await sql`
+        update profiles set referral_code = ${code}
+        where user_id = ${userId} and referral_code is null
+        returning referral_code
+      `;
+      if (updated.length) return code;
+      return null;
+    } catch {
+      // تعارض نادر في الكود — جرّب كود تاني.
+    }
+  }
+  return null;
+}
+
+/** تسجيل نقاط في السجل — idempotent: نفس (order_id, reason) مش بيتسجل مرتين. */
+async function awardPoints(sql: Sql, userId: string, points: number, reason: string, orderId: number) {
+  try {
+    await sql`
+      insert into points_ledger (user_id, points, reason, order_id)
+      values (${userId}, ${points}, ${reason}, ${orderId})
+      on conflict (order_id, reason) do nothing
+    `;
+  } catch {
+    // النقاط best-effort — مفيش خطأ يوقف إتمام الطلب.
+  }
+}
+
+/** مكافآت إتمام الطلب: نقطة لصاحب الطلب، ولو ده أول طلب مكتمل لمدعو،
+ *  +10 للداعي و+10 للمدعو. بتتنده بعد ما الطلب يبقى completed. */
+async function awardOrderCompletion(sql: Sql, orderId: number, clientId: string) {
+  try {
+    await awardPoints(sql, clientId, 1, "order_completed", orderId);
+    const completed = await sql<{ n: number }>`
+      select count(*)::int as n from orders
+      where client_id = ${clientId} and status = 'completed'
+    `;
+    if (num(completed[0]?.n ?? 0) !== 1) return; // مش أول طلب مكتمل
+    const ref = await sql<{ referred_by: string | null }>`
+      select referred_by from profiles where user_id = ${clientId}
+    `;
+    const code = ref[0]?.referred_by?.trim();
+    if (!code) return;
+    const inviter = await sql<{ user_id: string }>`
+      select user_id from profiles where referral_code = ${code}
+    `;
+    const inviterId = inviter[0]?.user_id;
+    if (!inviterId || inviterId === clientId) return;
+    await awardPoints(sql, inviterId, 10, "referral_inviter", orderId);
+    await awardPoints(sql, clientId, 10, "referral_invitee", orderId);
+  } catch {
+    // النقاط best-effort.
+  }
+}
+
+export type PointsLedgerRow = { points: number; reason: string; createdAt: string };
+
+/** رصيد نقاط لمسة + كود الدعوة + آخر حركات النقاط — لصفحة «حسابي». */
+export const getMyPoints = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<{ balance: number; code: string | null; ledger: PointsLedgerRow[] }> => {
+    const sql = await getSql();
+    try {
+      const code = await ensureReferralCode(sql, context.userId);
+      const balanceRows = await sql<{ balance: number }>`
+        select coalesce(sum(points), 0)::int as balance from points_ledger where user_id = ${context.userId}
+      `;
+      const ledgerRows = await sql<{ points: number; reason: string; created_at: string }>`
+        select points, reason, created_at::text as created_at
+        from points_ledger where user_id = ${context.userId}
+        order by id desc limit 10
+      `;
+      return {
+        balance: num(balanceRows[0]?.balance ?? 0),
+        code,
+        ledger: ledgerRows.map((r) => ({
+          points: num(r.points),
+          reason: r.reason,
+          createdAt: r.created_at,
+        })),
+      };
+    } catch {
+      // جدول النقاط لسه مش موجود (قبل المايجريشن) — رجّع أصفار من غير ما تكسر الصفحة.
+      return { balance: 0, code: null, ledger: [] };
+    }
+  });
+
 export const createOrder = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     const body = asRecord(input);
@@ -815,7 +954,35 @@ export const createOrder = createServerFn({ method: "POST" })
     if (kind === "repair" && model.length < 1) throw new Error("اكتب موديل الجهاز");
     // كود الخصم: بيتقص وبيتكبّر (case-insensitive)؛ فاضي يعني مفيش كوبون.
     const couponCode = text(body.couponCode, 20).toUpperCase();
-    return { shopId, kind, serviceType, problem, productId, quantity: kind === "accessory" ? quantity : 1, deviceImage, deviceImages, brand, model, clientLat, clientLng, couponCode };
+    // موعد الصيانة (اختياري، للصيانة بس): يوم (النهاردة لحد ١٤ يوم) + خانة وقت من القائمة.
+    const appointmentDay = text(body.appointmentDay, 10);
+    const appointmentTime = text(body.appointmentTime, 10);
+    if (appointmentDay || appointmentTime) {
+      if (kind !== "repair") throw new Error("الموعد للصيانة بس");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(appointmentDay)) throw new Error("اختار يوم الموعد");
+      if (!(APPOINTMENT_SLOTS as readonly string[]).includes(appointmentTime)) {
+        throw new Error("اختار وقت الموعد");
+      }
+      const day = new Date(`${appointmentDay}T12:00:00`);
+      if (Number.isNaN(day.getTime())) throw new Error("اختار يوم الموعد");
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const max = new Date(today);
+      max.setDate(max.getDate() + 14);
+      if (day < today || day > max) throw new Error("الموعد من النهاردة لحد ١٤ يوم");
+    }
+    // استبدال نقاط لمسة (للإكسسوارات بس): 10 نقاط = 10 ج.م، أقل حاجة 10 نقاط،
+    // ومينفعش يجتمع مع كوبون — الخصم الفعلي والرصيد بيتأكدوا في الخادم.
+    const pointsToRedeem = Math.round(num(body.pointsToRedeem ?? 0));
+    if (!Number.isInteger(pointsToRedeem) || pointsToRedeem < 0) {
+      throw new Error("عدد النقاط غير صحيح");
+    }
+    if (pointsToRedeem > 0) {
+      if (kind !== "accessory") throw new Error("النقاط للإكسسوارات بس");
+      if (pointsToRedeem < 10) throw new Error("أقل استبدال 10 نقاط");
+      if (couponCode) throw new Error("اختار خصم واحد: الكوبون أو النقاط");
+    }
+    return { shopId, kind, serviceType, problem, productId, quantity: kind === "accessory" ? quantity : 1, deviceImage, deviceImages, brand, model, clientLat, clientLng, couponCode, appointmentDay: appointmentDay || null, appointmentTime: appointmentTime || null, pointsToRedeem };
   })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
@@ -890,24 +1057,57 @@ export const createOrder = createServerFn({ method: "POST" })
       discountEgp = Math.min(50, Math.floor((price ?? 0) * 10 / 100));
       price = (price ?? 0) - discountEgp;
     }
+    // استبدال نقاط لمسة: الخصم من سعر البضاعة زي الكوبون، والرصيد بيتأكد هنا
+    // (العميل ممكن يبعت أي رقم — الخادم هو الحكم).
+    let pointsRedeemed: number | null = null;
+    if (data.pointsToRedeem > 0) {
+      let balance = 0;
+      try {
+        const balanceRows = await sql<{ balance: number }>`
+          select coalesce(sum(points), 0)::int as balance from points_ledger where user_id = ${context.userId}
+        `;
+        balance = num(balanceRows[0]?.balance ?? 0);
+      } catch {
+        balance = 0; // جدول النقاط مش موجود — مفيش رصيد يتستبدل.
+      }
+      if (balance < data.pointsToRedeem) throw new Error("نقاطك مش كفاية");
+      if (data.pointsToRedeem > (price ?? 0)) throw new Error("النقاط أكتر من سعر المنتج");
+      pointsRedeemed = data.pointsToRedeem;
+      discountEgp = pointsRedeemed;
+      price = (price ?? 0) - pointsRedeemed;
+    }
     const delivery = data.serviceType === "delivery";
     const rows = await sql<{ id: number }>`
       insert into orders (
         client_id, shop_id, kind, product_id, product_name, price_egp, quantity, device_image, device_images,
         device_brand, device_model, client_phone, client_address, client_area, client_lat, client_lng,
         problem_description, service_type, delivery_cost_client, delivery_cost_tech, status,
-        coupon_code, discount_egp
+        coupon_code, discount_egp, appointment_day, appointment_time, points_redeemed
       ) values (
         ${context.userId}, ${data.shopId}, ${data.kind}, ${productId}, ${productName}, ${price}, ${data.quantity},
         ${data.deviceImage}, ${JSON.stringify(data.deviceImages)}, ${data.brand}, ${data.model}, ${person.phone}, ${person.address}, ${person.area},
         ${data.clientLat}, ${data.clientLng},
         ${data.kind === "accessory" && !data.problem ? productName ?? "" : data.problem},
         ${data.serviceType}, ${delivery ? DELIVERY_FEE : 0}, ${delivery ? DELIVERY_FEE : 0}, 'pending',
-        ${couponCode}, ${discountEgp}
+        ${couponCode}, ${discountEgp}, ${data.appointmentDay}, ${data.appointmentTime}, ${pointsRedeemed}
       )
       returning id
     `;
-    return { id: num(rows[0]?.id) };
+    const newId = num(rows[0]?.id);
+    // خصم النقاط من السجل بعد إنشاء الطلب — best-effort مع تسجيل الخطأ،
+    // عشان فشل السجل ما يلغيش طلب اتعمل فعلاً.
+    if (pointsRedeemed) {
+      try {
+        await sql`
+          insert into points_ledger (user_id, points, reason, order_id)
+          values (${context.userId}, ${-pointsRedeemed}, 'redeem', ${newId})
+          on conflict (order_id, reason) do nothing
+        `;
+      } catch {
+        console.error("[points]", "redeem_ledger_failed", JSON.stringify({ orderId: newId }));
+      }
+    }
+    return { id: newId };
   });
 
 async function loadOrder(orderId: number, userId: string, withImage: boolean) {
@@ -918,6 +1118,7 @@ async function loadOrder(orderId: number, userId: string, withImage: boolean) {
       o.kind, o.product_id, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
       o.coupon_code, o.discount_egp,
       o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
+ o.expected_ready_at::text as expected_ready_at, o.appointment_day, o.appointment_time, o.points_redeemed,
       o.device_image, o.device_images, o.repair_images, o.device_brand, o.device_model,
       o.client_phone, o.client_address, o.client_area, o.client_lat, o.client_lng,
       p.name as client_name, p.phone as profile_phone, p.address as profile_address, p.area as profile_area,
@@ -945,6 +1146,7 @@ export const listMyOrders = createServerFn({ method: "GET" })
       select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage,
         o.kind, o.product_id, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
         o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
+ o.expected_ready_at::text as expected_ready_at, o.appointment_day, o.appointment_time, o.points_redeemed,
         null::text as device_image, null::text as device_images, null::text as repair_images, o.device_brand, o.device_model,
         o.client_phone, o.client_address, o.client_area, o.client_lat, o.client_lng,
         p.name as client_name, p.phone as profile_phone, p.address as profile_address, p.area as profile_area,
@@ -973,6 +1175,7 @@ export const getTechBoard = createServerFn({ method: "GET" })
       select o.id, o.shop_id, s.shop_name, s.area, s.is_demo, s.discount_percentage,
         o.kind, o.product_id, o.product_name, o.price_egp, o.quantity, o.problem_description, o.service_type,
         o.delivery_cost_client, o.delivery_cost_tech, o.status, o.created_at::text as created_at,
+ o.expected_ready_at::text as expected_ready_at, o.appointment_day, o.appointment_time, o.points_redeemed,
         o.device_image, o.device_images, o.repair_images, o.device_brand, o.device_model,
         o.client_phone, o.client_address, o.client_area, o.client_lat, o.client_lng,
         p.name as client_name, p.phone as profile_phone, p.address as profile_address, p.area as profile_area,
@@ -1162,6 +1365,11 @@ export const advanceOrder = createServerFn({ method: "POST" })
       returning id
     `;
     if (!updated.length) throw new Error("الحالة اتغيرت. حدّث الصفحة");
+    // إتمام الطلب = نقطة لصاحب الطلب (صيانة أو إكسسوار)، ومكافآت الدعوة لو
+    // ده أول طلب مكتمل لمدعو — طلبات الديمو مش بتاخد نقاط.
+    if (data.next === "completed" && !order.is_demo) {
+      await awardOrderCompletion(sql, data.orderId, order.client_id);
+    }
     // إشعار push للطرف التاني — await مش void: في serverless ممكن يتجمد
     // التنفيذ بعد الرد، فبنستنى الإرسال (best-effort ومش بيرمي أبداً).
     await notifyOrderStatusChange(data.orderId, context.userId);

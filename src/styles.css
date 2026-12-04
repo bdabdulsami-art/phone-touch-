@@ -83,6 +83,27 @@
   --radius-xl: 28px;
 }
 
+/* الوضع الليلي (Fixes-17): نفس توكنات الأزرق والأبيض بقيم غامقة،
+   بتتطبق لما <html> ياخد class="dark" — الافتراضي فاتح زي ما هو. */
+html.dark {
+  --color-bg: #0f1a26;
+  --color-bg-elev: #17293c;
+  --color-ink: #e9eff5;
+  --color-muted: #a9bccb;
+  --color-subtle: #7f96a8;
+  --color-line: #263d54;
+  --color-pine: #6db6e8;
+  --color-pine-ink: #0b1c2c;
+  --color-accent: #4fa3e0;
+  --color-danger: #e89a8a;
+  --color-danger-soft: #3a2320;
+  color-scheme: dark;
+}
+
+html.dark ::selection {
+  background: #274b68;
+}
+
 @layer base {
   button:not(:disabled),
   [role="button"]:not(:disabled) {

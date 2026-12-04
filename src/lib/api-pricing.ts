@@ -3,7 +3,25 @@ import { getSql } from "@/lib/db";
 import { authMiddleware, publicReadMiddleware } from "@/lib/auth/middleware";
 import { assertShopOpen, ownerGate } from "@/lib/api";
 import { notifyOrderStatusChange } from "@/lib/api-push";
-import { num, type ShopPrice } from "@/lib/domain";
+import { num, READY_ESTIMATES, type ShopPrice } from "@/lib/domain";
+
+/** تحويل اختيار الوقت المتوقع لتاريخ (ISO) — 'later' يعني null (من غير وقت). */
+function readyEstimateToDate(id: string): string | null {
+  const now = Date.now();
+  if (id === "1h") return new Date(now + 3600000).toISOString();
+  if (id === "2h") return new Date(now + 2 * 3600000).toISOString();
+  if (id === "4h") return new Date(now + 4 * 3600000).toISOString();
+  if (id === "tomorrow") return new Date(now + 24 * 3600000).toISOString();
+  return null;
+}
+
+/** تطبيع اختيار الوقت المتوقع — أي قيمة مش من القائمة (أو 'later') ترجع null. */
+function readyEstimateOf(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const id = v.trim();
+  if (id === "later") return null;
+  return (READY_ESTIMATES as readonly { id: string }[]).some((e) => e.id === id) ? id : null;
+}
 
 /**
  * خطوة تحديد سعر الإصلاح وموافقة العميل عليه (أوامر الصيانة بس).
@@ -38,7 +56,9 @@ export const setRepairPrice = createServerFn({ method: "POST" })
       throw new Error("طلب غير صالح");
     }
     if (price < 1) throw new Error("اكتب سعر صحيح أكبر من صفر.");
-    return { orderId, price };
+    // الوقت المتوقع للاستلام (اختياري): المحل بيختاره مع السعر بعد الفحص.
+    const estimate = readyEstimateOf(body.readyEstimate);
+    return { orderId, price, estimate };
   })
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
@@ -70,8 +90,67 @@ export const setRepairPrice = createServerFn({ method: "POST" })
       returning id
     `;
     if (!updated.length) throw new Error("الحالة اتغيرت. حدّث الصفحة");
+    // الوقت المتوقع بيتسجل في خطوة منفصلة best-effort: لو العمود لسه مش
+    // موجود (قبل المايجريشن) السعر يفضل محفوظ والوقت يتحدد بعدين.
+    const readyAt = data.estimate ? readyEstimateToDate(data.estimate) : null;
+    if (readyAt) {
+      try {
+        await sql`
+          update orders set expected_ready_at = ${readyAt}::timestamptz
+          where id = ${data.orderId}
+        `;
+      } catch {
+        /* ignore — السعر اتحفظ */
+      }
+    }
     // إشعار push للعميل إن المحل حدد سعر الإصلاح — best-effort ومش بيرمي أبداً.
     await notifyOrderStatusChange(data.orderId, context.userId);
+    return { ok: true };
+  });
+
+/**
+ * تعديل الوقت المتوقع للاستلام بعد كده (بعد الفحص مثلاً) — صاحب المحل بس
+ * (أو عميل الطلب التجريبي)، لأي طلب صيانة لسه مفتوح. 'later' بيمسح الوقت.
+ */
+export const setReadyTime = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const body = (input ?? {}) as Record<string, unknown>;
+    const orderId = num(body.orderId);
+    if (!Number.isInteger(orderId) || orderId < 1) {
+      throw new Error("طلب غير صالح");
+    }
+    return { orderId, estimate: readyEstimateOf(body.readyEstimate) };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    const rows = await sql<PriceOrderRow>`
+      select o.status, o.kind, o.service_type, o.client_id,
+        s.owner_user_id, s.is_demo
+      from orders o
+      join shops s on s.id = o.shop_id
+      where o.id = ${data.orderId}
+    `;
+    const order = rows[0];
+    if (!order) throw new Error("الطلب غير موجود");
+    if (order.kind !== "repair") {
+      throw new Error("الوقت المتوقع للصيانة بس.");
+    }
+    if (["completed", "cancelled", "rejected"].includes(order.status)) {
+      throw new Error("الطلب ده خلص.");
+    }
+    const isOwner = order.owner_user_id === context.userId;
+    const isDemoClient = order.is_demo && order.client_id === context.userId;
+    if (!isOwner && !isDemoClient) throw new Error("غير مسموح");
+    if (isOwner) assertShopOpen(await ownerGate(sql, context.userId));
+    const readyAt = data.estimate ? readyEstimateToDate(data.estimate) : null;
+    const updated = await sql`
+      update orders
+      set expected_ready_at = ${readyAt}::timestamptz
+      where id = ${data.orderId}
+      returning id
+    `;
+    if (!updated.length) throw new Error("الحالة اتغيرت. حدّث الصفحة");
     return { ok: true };
   });
 
