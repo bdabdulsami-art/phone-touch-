@@ -7,7 +7,6 @@ import { createProfile, getProfile } from "@/lib/api";
 import { AREAS, MERCHANT_BLOCKED, errMsg, type Mode, type Profile } from "@/lib/domain";
 import { safeNext } from "@/lib/return-path";
 import { Alert, AreaSelect, Boot, Button, Field, HouseMark, LegalLinks, TermsConsent, TextInput } from "@/components/ui";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 type Ctx = {
   profile: Profile | null;
@@ -313,38 +312,16 @@ export function BottomDock() {
   );
 }
 
+/** الشريط العلوي اتشال خالص (Fixes-20) — مفيش هيدر في أي صفحة.
+ * البراند «لمسة» بقى فوق في صفحة «حسابي»، وزرار الوضع الليلي في
+ * «حسابي» من فوق وفي «الإعدادات». الضيوف بيوصلوا للدخول من القايمة
+ * السفلية (طلباتي/حسابي بتودي /login). */
 export function Shell({ children }: { children: ReactNode }) {
   const ctx = useContext(PhoneCtx);
   if (!ctx) throw new Error("phone");
-  const { profile } = ctx;
-  const { user } = useCurrentUserState();
-  const here = useRouterState({ select: (s) => s.location.href });
 
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-20 border-b border-line bg-bg">
-        <div className="mx-auto flex h-16 max-w-xl items-center justify-between gap-3 px-4">
-          <Link to="/" className="flex items-center gap-2 leading-none">
-            <img src="/icons/icon-512.png" alt="" className="size-10 rounded-lg" />
-            <span>
-              <span className="block text-lg font-semibold tracking-tight">لمسة</span>
-              <span className="block text-xs text-muted">Phone Touch</span>
-            </span>
-          </Link>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            {/* المبدّل عميل/المحل اتنقل لصفحة «حسابي» من فوق (Fixes-18) —
-                الهيدر هنا بقى فيه المنطقة للي مسجل دخول، وزرار دخول للضيف. */}
-            {profile ? (
-              <span className="text-sm text-muted">{profile.area}</span>
-            ) : user ? null : (
-              <Link to="/login" search={{ next: safeNext(here) }} className="text-sm font-medium text-pine">
-                دخول
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
       <main className="mx-auto w-full max-w-xl px-4 pt-4 pb-48">{children}</main>
       <BottomDock />
     </div>

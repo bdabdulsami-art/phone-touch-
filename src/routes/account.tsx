@@ -46,6 +46,15 @@ function AccountBody() {
 
   return (
     <div className="rise space-y-6">
+      {/* براند لمسة فوق في «حسابي» (Fixes-20) — الشريط العلوي اتشال من كل الصفحات. */}
+      <Link to="/" className="flex items-center gap-2 leading-none">
+        <img src="/icons/icon-512.png" alt="" className="size-10 rounded-lg" />
+        <span>
+          <span className="block text-lg font-semibold tracking-tight">لمسة</span>
+          <span className="block text-xs text-muted">Phone Touch</span>
+        </span>
+      </Link>
+
       <h1 className="text-2xl font-semibold">حسابي</h1>
 
       {/* (أ) واجهة الاستخدام — المبدّل عميل/المحل اتنقل من الهيدر لهنا بس

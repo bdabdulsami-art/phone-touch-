@@ -43,6 +43,8 @@ export function ClientHome() {
   const [geoNote, setGeoNote] = useState("");
   const { user, isPending } = useCurrentUserState();
   const [favorites, setFavorites] = useState<number[]>([]);
+  // تبويبا الرئيسية (Fixes-20): صيانة لوحدها وإكسسوارات لوحدها.
+  const [tab, setTab] = useState<"repair" | "accessories">("repair");
 
   useEffect(() => {
     let cancel = false;
@@ -99,21 +101,47 @@ export function ClientHome() {
     }
   }
 
-  const deals = useMemo(() => {
-    const names = new Map((shops ?? []).map((s) => [s.id, s.shopName]));
+  // كل الإكسسوارات (لتبويب «إكسسوارات»): بتتفلتر بالبحث والمنطقة وشريحة
+  // الماركة، وبتترتب بالأعلى خصم. العروض تحت مشتقة منها.
+  const accessories = useMemo(() => {
+    const shopsById = new Map((shops ?? []).map((s) => [s.id, s]));
     const needle = normalizeArabic(q.trim());
+    const spec = specialty ? normalizeArabic(specialty) : "";
     return products
-      .filter((p) => p.discountPrice < p.price && names.has(p.shopId))
+      .filter((p) => shopsById.has(p.shopId))
+      .filter((p) => {
+        const shop = shopsById.get(p.shopId)!;
+        return (
+          normalizeArabic(shop.area) === normalizeArabic(area) ||
+          !AREAS.some((a) => normalizeArabic(a.name) === normalizeArabic(shop.area))
+        );
+      })
       .filter((p) =>
         needle
           ? normalizeArabic(p.name).includes(needle) ||
-            normalizeArabic(names.get(p.shopId) ?? "").includes(needle)
+            normalizeArabic(shopsById.get(p.shopId)?.shopName ?? "").includes(needle)
           : true,
       )
-      .map((p) => ({ ...p, shopName: names.get(p.shopId) ?? "", off: Math.round((1 - p.discountPrice / p.price) * 100) }))
-      .sort((a, b) => b.off - a.off)
-      .slice(0, 8);
-  }, [products, shops, q]);
+      .filter((p) =>
+        spec
+          ? normalizeArabic(p.name).includes(spec) ||
+            (shopsById.get(p.shopId)?.specialties ?? []).some(
+              (item) => normalizeArabic(item) === spec,
+            )
+          : true,
+      )
+      .map((p) => ({
+        ...p,
+        shopName: shopsById.get(p.shopId)?.shopName ?? "",
+        off: Math.round((1 - p.discountPrice / p.price) * 100),
+      }))
+      .sort((a, b) => b.off - a.off || a.id - b.id);
+  }, [products, shops, q, area, specialty]);
+
+  const deals = useMemo(
+    () => accessories.filter((p) => p.discountPrice < p.price).slice(0, 8),
+    [accessories],
+  );
 
   const list = useMemo(() => {
     const needle = normalizeArabic(q.trim());
@@ -208,25 +236,55 @@ export function ClientHome() {
 
   return (
     <div className="rise space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold leading-tight">أقرب محل يصلح موبايلك</h1>
-        <p className="mt-1 text-sm text-muted">خصم الصيانة مكتوب قبل الطلب، والدليفري ٢٠ جنيه لو مش هتروح بنفسك.</p>
-        <p className="mt-1 text-sm text-muted">
-          لمسة بتوصّلك لأقرب محل صيانة، بخصم واضح قبل الطلب، وتتبع طلبك لحد ما جهازك يرجع.
-        </p>
+      {/* تبويبا الرئيسية (Fixes-20) — صيانة لوحدها وإكسسوارات لوحدها. */}
+      <div className="flex rounded-md border border-line bg-bg-elev p-1" role="tablist" aria-label="أقسام الرئيسية">
+        {(
+          [
+            ["repair", "صيانة"],
+            ["accessories", "إكسسوارات"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`h-10 flex-1 rounded-sm px-3 text-sm font-medium ${tab === id ? "bg-pine text-pine-ink" : "text-muted"}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
+
+      {tab === "repair" ? (
+        <div>
+          <h1 className="text-2xl font-semibold leading-tight">أقرب محل يصلح موبايلك</h1>
+          <p className="mt-1 text-sm text-muted">خصم الصيانة مكتوب قبل الطلب، والدليفري ٢٠ جنيه لو مش هتروح بنفسك.</p>
+          <p className="mt-1 text-sm text-muted">
+            لمسة بتوصّلك لأقرب محل صيانة، بخصم واضح قبل الطلب، وتتبع طلبك لحد ما جهازك يرجع.
+          </p>
+        </div>
+      ) : (
+        <div>
+          <h1 className="text-2xl font-semibold leading-tight">إكسسوارات موبايل بخصم واضح</h1>
+          <p className="mt-1 text-sm text-muted">إكسسوارات أصلية من محلات قريبة — السعر والخصم مكتوبين قبل الطلب.</p>
+        </div>
+      )}
 
       <div className="flex h-11 items-center gap-2 rounded-md border border-line bg-bg-elev px-3">
         <Search className="size-5 shrink-0 text-subtle" strokeWidth={1.75} />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="ابحث باسم المحل أو الإكسسوار أو المشكلة (شاشة، بطارية…)"
+          placeholder="ابحث عن محل أو إكسسوار..."
           aria-label="بحث"
           className="h-full w-full bg-transparent text-base text-ink outline-none placeholder:text-subtle"
         />
       </div>
 
+      {tab === "repair" ? (
+        <>
       <div className="scroller -mx-4 flex gap-2 overflow-x-auto px-4">
         {(
           [
@@ -255,6 +313,8 @@ export function ClientHome() {
         <span aria-hidden className="w-1 shrink-0" />
       </div>
       {geoNote ? <p className="text-sm text-muted">{geoNote}</p> : null}
+        </>
+      ) : null}
 
       <div className="scroller -mx-4 flex gap-2 overflow-x-auto px-4">
         {AREAS.map((item) => (
@@ -262,7 +322,7 @@ export function ClientHome() {
             {item.name}
           </FilterChip>
         ))}
-        {hasRatedShop ? (
+        {tab === "repair" && hasRatedShop ? (
           <>
             <FilterChip active={minRating === 4} onClick={() => setMinRating(minRating === 4 ? 0 : 4)}>
               ٤ نجوم وأكثر
@@ -284,6 +344,7 @@ export function ClientHome() {
         <span aria-hidden className="w-1 shrink-0" />
       </div>
 
+      {tab === "repair" ? (
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">عروض النهاردة</h2>
         <p className="text-sm text-muted">أعلى خصومات الصيانة النهاردة — الخصم مكتوب قبل الطلب.</p>
@@ -300,7 +361,8 @@ export function ClientHome() {
                   params={{ shopId: String(shop.id) }}
                   className="w-40 shrink-0 overflow-hidden rounded-xl border border-line bg-bg-elev"
                 >
-                  <ShopPhoto src={shop.imageUrl} alt="" className="aspect-square w-full object-cover" />
+                  {/* بانر المحل عريض — نسبة 16/10 بدل المربع عشان البانر ما يتقصش من تحت (Fixes-20). */}
+                  <ShopPhoto src={shop.imageUrl} alt="" className="aspect-[16/10] w-full object-cover" />
                   <div className="space-y-1 p-3">
                     <p className="line-clamp-2 text-sm font-medium">{shop.shopName}</p>
                     <p className="text-xs text-muted">{shop.area}</p>
@@ -312,7 +374,9 @@ export function ClientHome() {
           </div>
         ) : null}
       </section>
+      ) : null}
 
+      {tab === "accessories" ? (
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">عروض الإكسسوارات</h2>
         {shops != null && deals.length === 0 ? <p className="text-sm text-muted">لا توجد عروض الآن</p> : null}
@@ -340,7 +404,9 @@ export function ClientHome() {
           </div>
         ) : null}
       </section>
+      ) : null}
 
+      {tab === "repair" ? (
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">المحلات والفنيين</h2>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -404,6 +470,39 @@ export function ClientHome() {
           ))}
         </ul>
       </section>
+      ) : null}
+
+      {tab === "accessories" ? (
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">كل الإكسسوارات</h2>
+        {shops != null && accessories.length === 0 ? (
+          <p className="text-sm text-muted">مفيش إكسسوارات بالمواصفات دي.</p>
+        ) : null}
+        {accessories.length > 0 ? (
+          <ul className="grid grid-cols-2 gap-3">
+            {accessories.map((p) => (
+              <li key={p.id} className="overflow-hidden rounded-xl border border-line bg-bg-elev">
+                <Link to="/product/$productId" params={{ productId: String(p.id) }} className="block">
+                  <img src={p.imageUrl} alt="" className="aspect-square w-full object-cover" />
+                  <div className="space-y-1 p-3">
+                    <p className="line-clamp-2 text-sm font-medium">{p.name}</p>
+                    <p className="text-xs text-muted">{p.shopName}</p>
+                    <p className="text-sm">
+                      {p.discountPrice < p.price ? (
+                        <>
+                          <s className="text-subtle">{formatMoney(p.price)}</s>{" "}
+                        </>
+                      ) : null}
+                      <span className="font-medium tabular-nums">{formatMoney(p.discountPrice)}</span>
+                    </p>
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+      ) : null}
     </div>
   );
 }
@@ -421,7 +520,7 @@ function FilterChip({
     <button
       type="button"
       onClick={onClick}
-      className={`h-10 shrink-0 rounded-md px-3 text-sm ${active ? "bg-ink text-bg" : "border border-line bg-bg-elev text-ink"}`}
+      className={`h-10 shrink-0 rounded-md px-3 text-sm ${active ? "bg-pine text-pine-ink" : "border border-line bg-bg-elev text-ink"}`}
     >
       {children}
     </button>
