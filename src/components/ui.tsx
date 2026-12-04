@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { Star } from "lucide-react";
 import { SHOP_PLACEHOLDER, phoneOk } from "@/lib/domain";
 
@@ -127,28 +127,45 @@ export function HouseMark() {
       <div className="mx-auto flex h-9 max-w-xl items-center justify-center gap-2 px-4 text-xs">
         <span aria-hidden className="size-2 shrink-0 rounded-sm bg-pine-ink" />
         <span className="font-semibold">عبد السميع</span>
-        <span aria-hidden className="opacity-70">
-          &
-        </span>
-        <span className="font-semibold">أحمد شوقي</span>
       </div>
     </div>
   );
 }
 
+const INFO_PATHS = ["/about", "/support", "/work-with-us", "/faq", "/contact", "/privacy", "/terms"];
+
+/**
+ * لينكات صفحات المعلومات (Fixes-18 — إصلاح الجليتش اللي في الفيديو):
+ * الدوس على لينك وإنت أصلاً على صفحة معلومات بيستبدل الصفحة بدل ما يضيف
+ * واحدة جديدة فوقها — عشان الصفحات ما تتكومش فوق بعض في التاريخ، ودوسة
+ * الرجوع ترجعك للصفحة اللي كنت فيها على طول. والدوس على لينك الصفحة
+ * اللي إنت فيها أصلاً مش بيعمل حاجة.
+ */
 export function LegalLinks({ tone = "muted" }: { tone?: "muted" | "on-pine" }) {
+  const path = useRouterState({ select: (s) => s.location.pathname });
   const look = tone === "on-pine" ? "text-pine-ink/80" : "text-muted";
+  const onInfoPage = INFO_PATHS.includes(path);
   return (
     <p className={`flex flex-wrap items-center justify-center gap-3 text-xs ${look}`}>
-      <Link to="/about" className="underline">
-        عن لمسة
-      </Link>
-      <Link to="/support" className="underline">
-        الدعم والمساعدة
-      </Link>
-      <Link to="/work-with-us" className="underline">
-        اشتغل معانا
-      </Link>
+      {(
+        [
+          ["/about", "عن لمسة"],
+          ["/support", "الدعم والمساعدة"],
+          ["/work-with-us", "اشتغل معانا"],
+        ] as const
+      ).map(([to, label]) => (
+        <Link
+          key={to}
+          to={to}
+          replace={onInfoPage}
+          onClick={(e) => {
+            if (to === path) e.preventDefault();
+          }}
+          className="underline"
+        >
+          {label}
+        </Link>
+      ))}
     </p>
   );
 }

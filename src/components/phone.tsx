@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, Navigate, useRouterState } from "@tanstack/react-router";
 import { ClipboardList, Home, UserRound } from "lucide-react";
 import { signOut } from "@/lib/auth/client";
 import { useCurrentUser, useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -286,9 +286,6 @@ export function BottomDock() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (
     <nav className="dock fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg-elev">
-      <div className="py-1.5">
-        <LegalLinks />
-      </div>
       <HouseMark />
       <div className="mx-auto flex max-w-xl">
         {NAV.map((item) => {
@@ -318,9 +315,8 @@ export function BottomDock() {
 export function Shell({ children }: { children: ReactNode }) {
   const ctx = useContext(PhoneCtx);
   if (!ctx) throw new Error("phone");
-  const { mode, setMode, profile } = ctx;
+  const { profile } = ctx;
   const { user } = useCurrentUserState();
-  const navigate = useNavigate();
   const here = useRouterState({ select: (s) => s.location.href });
 
   return (
@@ -336,29 +332,9 @@ export function Shell({ children }: { children: ReactNode }) {
           </Link>
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            {profile?.shop ? (
-              <div className="flex rounded-md border border-line bg-bg-elev p-1">
-                {(
-                  [
-                    ["client", "عميل"],
-                    ["tech", "المحل"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={mode === id}
-                    className={`h-8 rounded-sm px-3 text-sm font-medium ${mode === id ? "bg-pine text-pine-ink" : "text-muted"}`}
-                    onClick={() => {
-                      setMode(id);
-                      void navigate({ to: "/" });
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : profile ? (
+            {/* المبدّل عميل/المحل اتنقل لصفحة «حسابي» من فوق (Fixes-18) —
+                الهيدر هنا بقى فيه المنطقة للي مسجل دخول، وزرار دخول للضيف. */}
+            {profile ? (
               <span className="text-sm text-muted">{profile.area}</span>
             ) : user ? null : (
               <Link to="/login" search={{ next: safeNext(here) }} className="text-sm font-medium text-pine">

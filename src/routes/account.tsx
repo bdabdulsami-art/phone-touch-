@@ -1,28 +1,13 @@
 import { useEffect, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { UserButton } from "@/lib/auth/gates";
-import { getMyDeletionRequest, getMyPoints, requestAccountDeletion, saveShop, saveShopLocation, updateProfile, uploadShopImage, uploadWorkPhoto } from "@/lib/api";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { getMyPoints, saveShop, saveShopLocation, updateProfile, uploadShopImage, uploadWorkPhoto } from "@/lib/api";
 import type { PointsLedgerRow } from "@/lib/api";
-import {
-  deletePushSubscription,
-  getPushPublicKey,
-  saveAppPushToken,
-  savePushSubscription,
-} from "@/lib/api-push";
-import {
-  getStoredAppPushToken,
-  isNativeApp,
-  subscribeAppPush,
-  unsubscribeAppPush,
-} from "@/lib/app-push";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { PinMap } from "@/components/pin-map";
-import { getServiceWorkerRegistration } from "@/components/pwa-register";
-import { Alert, AreaSelect, Button, Field, ShopPhoto, TextInput } from "@/components/ui";
+import { Alert, AreaSelect, Button, Field, LegalLinks, ShopPhoto, TextInput } from "@/components/ui";
 import { SPECIALTIES, areaChoices, errMsg, formatMoney } from "@/lib/domain";
 import { ASYUT, readGps } from "@/lib/geo";
-import { Camera, X } from "lucide-react";
+import { Camera, MapPin, X } from "lucide-react";
 import { compressShopPhoto } from "@/lib/image";
 
 export const Route = createFileRoute("/account")({ component: AccountPage });
@@ -38,7 +23,7 @@ function AccountPage() {
 }
 
 function AccountBody() {
-  const { profile, refresh, setMode } = usePhone();
+  const { profile, refresh, setMode, mode } = usePhone();
   const [name, setName] = useState(profile.name);
   const [phone, setPhone] = useState(profile.phone);
   const [area, setArea] = useState(profile.area);
@@ -61,107 +46,44 @@ function AccountBody() {
   return (
     <div className="rise space-y-6">
       <h1 className="text-2xl font-semibold">حسابي</h1>
-      <form
-        className="space-y-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError("");
-          setNote("");
-          void updateProfile({ data: { name, phone, address, area } })
-            .then(() => refresh())
-            .then(() => setNote("اتحفظت بياناتك"))
-            .catch(async (err) => {
-              if (await leaveIfBlocked(err)) return;
-              setError(errMsg(err));
-            })
-            .finally(() => setBusy(false));
-        }}
-      >
-        <Field label="الاسم">
-          <TextInput value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label="التليفون">
-          <TextInput value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
-        </Field>
-        <Field label="المنطقة">
-          <AreaSelect value={area} onChange={(e) => setArea(e.target.value)}>
-            {areaChoices(area).map((item) => (
-              <option key={item.id} value={item.name}>
-                {item.name}
-              </option>
-            ))}
-          </AreaSelect>
-        </Field>
-        <Field label="العنوان">
-          <TextInput value={address} onChange={(e) => setAddress(e.target.value)} />
-        </Field>
-        <Button type="submit" disabled={busy}>
-          حفظ البيانات
-        </Button>
-      </form>
 
-      <section className="space-y-3 rounded-xl border border-line bg-bg-elev p-4">
-        <h2 className="font-semibold">{profile.shop ? "بيانات المحل" : "افتح محل"}</h2>
-        {!profile.shop ? (
-          <>
-            <p className="text-sm text-muted">لو عندك محل، سجّله بكود الدعوة. يظهر للعملاء بعد المراجعة.</p>
-            <form
-              className="space-y-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setBusy(true);
-                setError("");
-                setNote("");
-                void saveShop({
-                  data: {
-                    shopName,
-                    phone: shopPhone,
-                    address: shopAddress,
-                    area: shopArea,
-                    discount: 15,
-                    inviteCode,
-                  },
-                })
-                  .then(() => refresh())
-                  .then(() => {
-                    setMode("tech");
-                    setNote("طلبك قيد المراجعة");
-                  })
-                  .catch(async (err) => {
-                    if (await leaveIfBlocked(err)) return;
-                    setError(errMsg(err));
-                  })
-                  .finally(() => setBusy(false));
-              }}
-            >
-              <Field label="كود الدعوة">
-                <TextInput value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} autoComplete="off" />
-              </Field>
-              <Field label="اسم المحل">
-                <TextInput value={shopName} onChange={(e) => setShopName(e.target.value)} />
-              </Field>
-              <Field label="تليفون المحل">
-                <TextInput value={shopPhone} onChange={(e) => setShopPhone(e.target.value)} inputMode="tel" />
-              </Field>
-              <Field label="منطقة المحل">
-                <AreaSelect value={shopArea} onChange={(e) => setShopArea(e.target.value)}>
-                  {areaChoices(shopArea).map((item) => (
-                    <option key={item.id} value={item.name}>
-                      {item.name}
-                    </option>
-                  ))}
-                </AreaSelect>
-              </Field>
-              <Field label="عنوان المحل">
-                <TextInput value={shopAddress} onChange={(e) => setShopAddress(e.target.value)} />
-              </Field>
-              <Button type="submit" disabled={busy}>
-                فتح المحل
-              </Button>
-            </form>
-          </>
-        ) : profile.shop.merchantStatus === "pending" ? (
+      {/* (أ) المبدّل عميل/المحل — اتنقل من الهيدر لهنا بس (Fixes-18).
+          التبديل بيغيّر الأقسام اللي تحت على طول من غير ما يطلعك من الصفحة. */}
+      {profile.shop ? (
+        <section className="space-y-2 rounded-xl border border-line bg-bg-elev p-4">
+          <h2 className="font-semibold">واجهة الاستخدام</h2>
+          <div className="flex rounded-md border border-line bg-bg p-1">
+            {(
+              [
+                ["client", "عميل"],
+                ["tech", "المحل"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={mode === id}
+                className={`h-9 flex-1 rounded-sm px-3 text-sm font-medium ${mode === id ? "bg-pine text-pine-ink" : "text-muted"}`}
+                onClick={() => setMode(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="text-sm text-muted">
+            {mode === "tech"
+              ? "إنت شايف واجهة المحل — بيانات المحل وطلباته."
+              : "إنت شايف واجهة العميل — طلباتك ونقاطك."}
+          </p>
+        </section>
+      ) : null}
+
+      {/* (ب) في وضع المحل: بيانات المحل. في وضع العميل: نقاطي ودعواتي
+          (وتحتَها كارت «افتح محل» لو لسه معندكش محل). */}
+      {mode === "tech" ? (
+        <section className="space-y-3 rounded-xl border border-line bg-bg-elev p-4">
+          <h2 className="font-semibold">بيانات المحل</h2>
+          {!profile.shop ? null : profile.shop.merchantStatus === "pending" ? (
           <div className="space-y-3">
             <p className="text-sm font-medium">طلبك قيد المراجعة</p>
             <p className="text-sm text-muted">
@@ -184,7 +106,7 @@ function AccountBody() {
           </div>
         ) : profile.shop.merchantStatus === "active" ? (
           <>
-            <p className="text-sm text-muted">تقدر تبدّل بين واجهة العميل وواجهة المحل من أعلى الشاشة.</p>
+            <p className="text-sm text-muted">تقدر تبدّل بين واجهة العميل وواجهة المحل من قسم «واجهة الاستخدام» فوق.</p>
             <ShopImageForm imageUrl={profile.shop.imageUrl} onSaved={refresh} />
             <ShopPinForm
               lat={profile.shop.lat}
@@ -281,18 +203,129 @@ function AccountBody() {
             </form>
           </>
         ) : null}
-      </section>
+        </section>
+      ) : (
+        <>
+          <PointsSection />
+          {!profile.shop ? (
+            <section className="space-y-3 rounded-xl border border-line bg-bg-elev p-4">
+              <h2 className="font-semibold">افتح محل</h2>
+              <p className="text-sm text-muted">لو عندك محل، سجّله بكود الدعوة. يظهر للعملاء بعد المراجعة.</p>
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setBusy(true);
+                  setError("");
+                  setNote("");
+                  void saveShop({
+                    data: {
+                      shopName,
+                      phone: shopPhone,
+                      address: shopAddress,
+                      area: shopArea,
+                      discount: 15,
+                      inviteCode,
+                    },
+                  })
+                    .then(() => refresh())
+                    .then(() => {
+                      setMode("tech");
+                      setNote("طلبك قيد المراجعة");
+                    })
+                    .catch(async (err) => {
+                      if (await leaveIfBlocked(err)) return;
+                      setError(errMsg(err));
+                    })
+                    .finally(() => setBusy(false));
+                }}
+              >
+                <Field label="كود الدعوة">
+                  <TextInput value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} autoComplete="off" />
+                </Field>
+                <Field label="اسم المحل">
+                  <TextInput value={shopName} onChange={(e) => setShopName(e.target.value)} />
+                </Field>
+                <Field label="تليفون المحل">
+                  <TextInput value={shopPhone} onChange={(e) => setShopPhone(e.target.value)} inputMode="tel" />
+                </Field>
+                <Field label="منطقة المحل">
+                  <AreaSelect value={shopArea} onChange={(e) => setShopArea(e.target.value)}>
+                    {areaChoices(shopArea).map((item) => (
+                      <option key={item.id} value={item.name}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </AreaSelect>
+                </Field>
+                <Field label="عنوان المحل">
+                  <TextInput value={shopAddress} onChange={(e) => setShopAddress(e.target.value)} />
+                </Field>
+                <Button type="submit" disabled={busy}>
+                  فتح المحل
+                </Button>
+              </form>
+            </section>
+          ) : null}
+        </>
+      )}
+      {/* (ج) بيانات العميل */}
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError("");
+          setNote("");
+          void updateProfile({ data: { name, phone, address, area } })
+            .then(() => refresh())
+            .then(() => setNote("اتحفظت بياناتك"))
+            .catch(async (err) => {
+              if (await leaveIfBlocked(err)) return;
+              setError(errMsg(err));
+            })
+            .finally(() => setBusy(false));
+        }}
+      >
+        <Field label="الاسم">
+          <TextInput value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="التليفون">
+          <TextInput value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
+        </Field>
+        <Field label="المنطقة">
+          <AreaSelect value={area} onChange={(e) => setArea(e.target.value)}>
+            {areaChoices(area).map((item) => (
+              <option key={item.id} value={item.name}>
+                {item.name}
+              </option>
+            ))}
+          </AreaSelect>
+        </Field>
+        <Field label="العنوان">
+          <TextInput value={address} onChange={(e) => setAddress(e.target.value)} />
+        </Field>
+        <Button type="submit" disabled={busy}>
+          حفظ البيانات
+        </Button>
+      </form>
       {note ? <p className="text-sm text-pine">{note}</p> : null}
       <Alert>{error}</Alert>
-      <PointsSection />
+
+      {/* (د) لينكات صفحات المعلومات — اتنقلت من الفوتر لهنا (Fixes-18). */}
       <section className="space-y-2 rounded-xl border border-line p-4">
-        <h2 className="font-semibold">المظهر</h2>
-        <p className="text-sm text-muted">الوضع الليلي نسخة غامقة من الأزرق والأبيض — الاختيار بيتحفظ على الجهاز ده.</p>
-        <ThemeToggle showLabel />
+        <h2 className="font-semibold">عن لمسة</h2>
+        <LegalLinks />
       </section>
-      <PushNotificationsSection />
-      <DeletionRequest />
-      <UserButton />
+
+      {/* (هـ) الإعدادات — الإشعارات والمظهر وحذف الحساب وتسجيل الخروج. */}
+      <Link
+        to="/settings"
+        className="flex h-14 items-center justify-between rounded-xl border border-line bg-bg-elev px-4 text-sm font-medium"
+      >
+        الإعدادات
+        <span aria-hidden>‹</span>
+      </Link>
     </div>
   );
 }
@@ -388,53 +421,6 @@ function PointsSection() {
   );
 }
 
-function DeletionRequest() {
-  const [open, setOpen] = useState<boolean | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let cancel = false;
-    getMyDeletionRequest()
-      .then((row) => {
-        if (!cancel) setOpen(row.open);
-      })
-      .catch(() => {
-        if (!cancel) setOpen(false);
-      });
-    return () => {
-      cancel = true;
-    };
-  }, []);
-
-  return (
-    <section className="space-y-2 rounded-xl border border-line p-4">
-      <h2 className="font-semibold">حذف الحساب</h2>
-      <p className="text-sm text-muted">الطلب بيوصل للمراجعة. الحساب والبيانات ما بتتمسحش تلقائي.</p>
-      {open ? (
-        <p className="text-sm">طلبك وصل، وهنتراجع عليه.</p>
-      ) : (
-        <Button
-          type="button"
-          variant="danger"
-          disabled={busy || open == null}
-          onClick={() => {
-            setBusy(true);
-            setError("");
-            void requestAccountDeletion()
-              .then(() => setOpen(true))
-              .catch((err) => setError(errMsg(err)))
-              .finally(() => setBusy(false));
-          }}
-        >
-          طلب حذف حسابي وبياناتي
-        </Button>
-      )}
-      <Alert>{error}</Alert>
-    </section>
-  );
-}
-
 function ShopPinForm({
   lat,
   lng,
@@ -447,6 +433,7 @@ function ShopPinForm({
   onSaved: () => Promise<unknown>;
 }) {
   const [pos, setPos] = useState(located ? { lat, lng } : ASYUT);
+  const [mapShown, setMapShown] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -454,19 +441,33 @@ function ShopPinForm({
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium">موقع المحل</p>
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={() => {
-          setError("");
-          void readGps()
-            .then(setPos)
-            .catch((err) => setError(errMsg(err)));
-        }}
-      >
-        حدد موقعي
-      </Button>
-      <PinMap lat={pos.lat} lng={pos.lng} draggable onChange={(nextLat, nextLng) => setPos({ lat: nextLat, lng: nextLng })} />
+      {/* الخريطة مخفية افتراضياً (Fixes-18) — بتتفتح بالزرار، وحالة الموقع باينة جنبه. */}
+      <p className="text-sm text-muted">{located ? "موقعك محفوظ" : "لسه ما حددتش موقعك"}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            setError("");
+            void readGps()
+              .then(setPos)
+              .catch((err) => setError(errMsg(err)));
+          }}
+        >
+          حدد موقعي
+        </Button>
+        <button
+          type="button"
+          onClick={() => setMapShown((v) => !v)}
+          className="inline-flex items-center gap-1 text-sm font-medium text-pine"
+        >
+          <MapPin className="size-4" strokeWidth={1.75} />
+          {mapShown ? "إخفاء الخريطة" : "إظهار الخريطة"}
+        </button>
+      </div>
+      {mapShown ? (
+        <PinMap lat={pos.lat} lng={pos.lng} draggable onChange={(nextLat, nextLng) => setPos({ lat: nextLat, lng: nextLng })} />
+      ) : null}
       <Button
         type="button"
         disabled={busy}
@@ -599,167 +600,5 @@ function WorkPhotosPicker({
       ) : null}
       {error ? <p className="text-sm text-danger">{error}</p> : null}
     </div>
-  );
-}
-
-function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
-  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
-  const raw = (base64 + padding).replaceAll("-", "+").replaceAll("_", "/");
-  const bytes = window.atob(raw);
-  return Uint8Array.from(bytes, (c) => c.charCodeAt(0));
-}
-
-function PushNotificationsSection() {
-  const [supported, setSupported] = useState<boolean | null>(null);
-  const [permission, setPermission] = useState<NotificationPermission>("default");
-  const [subscribed, setSubscribed] = useState(false);
-  const [vapidReady, setVapidReady] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [note, setNote] = useState("");
-
-  useEffect(() => {
-    let cancel = false;
-    // جوه تطبيق أندرويد: إشعارات FCM عبر بلاجن Capacitor مش Web Push —
-    // مفيش service worker ولا VAPID هنا، والحالة من التوكن المخزن.
-    if (isNativeApp()) {
-      setSupported(true);
-      setVapidReady(true);
-      const stored = getStoredAppPushToken();
-      setSubscribed(stored != null);
-      // لو المستخدم بدّل الحساب على نفس الجهاز، التوكن يتربط بالحساب
-      // الحالي (upsert بالتوكن) — صامت، والفشل مش بيأثر على الصفحة.
-      if (stored) void saveAppPushToken({ data: { token: stored } }).catch(() => undefined);
-      return;
-    }
-    const ok =
-      typeof window !== "undefined" &&
-      "serviceWorker" in navigator &&
-      "PushManager" in window &&
-      "Notification" in window;
-    if (!ok) {
-      setSupported(false);
-      setVapidReady(false);
-      return;
-    }
-    setSupported(true);
-    setPermission(Notification.permission);
-    void getServiceWorkerRegistration()
-      .then((reg) => (reg ? reg.pushManager.getSubscription() : null))
-      .then((sub) => {
-        if (!cancel) setSubscribed(sub != null);
-      })
-      .catch(() => {
-        if (!cancel) setSubscribed(false);
-      });
-    void getPushPublicKey()
-      .then((res) => {
-        if (!cancel) setVapidReady(res.publicKey != null);
-      })
-      .catch(() => {
-        if (!cancel) setVapidReady(false);
-      });
-    return () => {
-      cancel = true;
-    };
-  }, []);
-
-  async function subscribe() {
-    setBusy(true);
-    setError("");
-    setNote("");
-    try {
-      // جوه تطبيق أندرويد: تسجيل FCM عبر بلاجن Capacitor.
-      if (isNativeApp()) {
-        await subscribeAppPush();
-        setSubscribed(true);
-        setNote("الإشعارات مفعّلة على الجهاز ده");
-        return;
-      }
-      if (Notification.permission === "default") {
-        const result = await Notification.requestPermission();
-        setPermission(result);
-        if (result !== "granted") throw new Error("لازم توافق على الإشعارات من المتصفح الأول");
-      } else if (Notification.permission === "denied") {
-        throw new Error("الإشعارات مرفوضة من إعدادات المتصفح — فعّلها من إعدادات الموقع");
-      }
-      const reg = await getServiceWorkerRegistration();
-      if (!reg) throw new Error("الـ service worker مش شغال — حدّث الصفحة وحاول تاني");
-      const { publicKey } = await getPushPublicKey();
-      if (!publicKey) throw new Error("الإشعارات غير مفعّلة حالياً");
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
-      const json = sub.toJSON();
-      const keys = json.keys ?? {};
-      const p256dh = keys["p256dh"];
-      const auth = keys["auth"];
-      if (!json.endpoint || !p256dh || !auth) throw new Error("الاشتراك فشل — حاول تاني");
-      await savePushSubscription({ data: { endpoint: json.endpoint, keys: { p256dh, auth } } });
-      setSubscribed(true);
-      setNote("الإشعارات مفعّلة على الجهاز ده");
-    } catch (e) {
-      setError(errMsg(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function unsubscribe() {
-    setBusy(true);
-    setError("");
-    setNote("");
-    try {
-      // جوه تطبيق أندرويد: إلغاء تسجيل FCM من الجهاز ومن الخادم.
-      if (isNativeApp()) {
-        await unsubscribeAppPush();
-        setSubscribed(false);
-        setNote("ألغينا إشعارات الطلبات على الجهاز ده");
-        return;
-      }
-      const reg = await getServiceWorkerRegistration();
-      const sub = await reg?.pushManager.getSubscription();
-      if (sub) {
-        const endpoint = sub.endpoint;
-        await sub.unsubscribe();
-        await deletePushSubscription({ data: { endpoint } });
-      } else {
-        await deletePushSubscription({ data: { endpoint: "" } });
-      }
-      setSubscribed(false);
-      setNote("ألغينا إشعارات الطلبات على الجهاز ده");
-    } catch (e) {
-      setError(errMsg(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="space-y-2 rounded-xl border border-line p-4">
-      <h2 className="font-semibold">إشعارات الطلبات</h2>
-      <p className="text-sm text-muted">نبعت لك إشعار على الجهاز ده لما حالة طلبك تتغير، أو لما المحل يحدد سعر الإصلاح.</p>
-      {supported === false ? (
-        <p className="text-sm text-muted">الإشعارات مش مدعومة على المتصفح ده.</p>
-      ) : vapidReady === false ? (
-        <p className="text-sm text-muted">الإشعارات غير مفعّلة حالياً.</p>
-      ) : permission === "denied" ? (
-        <p className="text-sm text-muted">الإشعارات مرفوضة من إعدادات المتصفح — فعّلها من إعدادات الموقع عشان توصلك.</p>
-      ) : subscribed ? (
-        <>
-          <p className="text-sm">الإشعارات مفعّلة على الجهاز ده.</p>
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => void unsubscribe()}>
-            إلغاء الإشعارات
-          </Button>
-        </>
-      ) : (
-        <Button type="button" disabled={busy || vapidReady == null} onClick={() => void subscribe()}>
-          فعّل إشعارات الطلبات
-        </Button>
-      )}
-      {note ? <p className="text-sm text-pine">{note}</p> : null}
-      <Alert>{error}</Alert>
-    </section>
   );
 }
