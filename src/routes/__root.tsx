@@ -3,6 +3,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { PhoneProvider } from "@/components/phone";
 import { PwaRegister } from "@/components/pwa-register";
+import { AppPushInit } from "@/components/app-push-init";
 import { HouseMark, LegalLinks } from "@/components/ui";
 import appCss from "../styles.css?url";
 
@@ -42,6 +43,7 @@ export const Route = createRootRoute({
       <body>
         <PreviewHostBridge />
         <PwaRegister />
+        <AppPushInit />
         <AuthProvider>
           <PhoneProvider>
             <Outlet />

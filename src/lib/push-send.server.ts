@@ -14,6 +14,9 @@
  *   شخصية تانية (لا اسم عميل، لا تليفون، لا عنوان، لا سعر).
  * - الاشتراكات اللي بترجع 410/404 بتتمسح (المستخدم لغى الإشعارات من
  *   المتصفح). أي فشل تاني بيتسجل من غير endpoint وبيتبلع.
++ * - بعد إرسال Web Push، بيتبعت نفس الإشعار عبر FCM لأجهزة الأندرويد
++ *   المسجلة في التطبيق (`notifyOrderFcm` — ws2-push). القناتين
++ *   مستقلتين: فشل واحدة مش بيمنع التانية، والويب بيفضل شغال زي ما هو.
  * - الدالة دي مش بترمي أبداً — أي خطأ غير متوقع بيتبلع في الـ catch
  *   الخارجي عشان تدفق الطلب ما يتكسرش.
  */
@@ -38,6 +41,10 @@ type StoredSubscription = {
 
 export async function notifyOrderPush(orderId: number, actorUserId: string): Promise<void> {
   try {
+    // إشعار FCM لتطبيق أندرويد — best-effort ومستقل عن Web Push: لو
+    // إعدادات FCM مش مضبوطة فهي no-op، ولو فشلت مش بتمنع Web Push.
+    const { notifyOrderFcm } = await import("@/lib/fcm-send.server");
+    await notifyOrderFcm(orderId, actorUserId).catch(() => undefined);
     const config = vapidPushConfig();
     if (!config) return;
     const sql = await getSql();

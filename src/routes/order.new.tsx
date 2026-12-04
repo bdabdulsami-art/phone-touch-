@@ -8,6 +8,7 @@ import { PinMap } from "@/components/pin-map";
 import { DELIVERY_FEE, errMsg, formatMoney, type Product, type ServiceType, type Shop } from "@/lib/domain";
 import { ASYUT, readGps } from "@/lib/geo";
 import { fileToJpeg } from "@/lib/image";
+import { dataUrlToFile, isNativeApp, takeNativePhoto } from "@/lib/native";
 
 export const Route = createFileRoute("/order/new")({
   validateSearch: (search: Record<string, unknown>): { shop: number; product?: number; qty?: number } => {
@@ -97,6 +98,31 @@ function OrderBody() {
         next[slot] = url;
         return next;
       });
+    } catch (err) {
+      setError(errMsg(err));
+    }
+  }
+
+  const native = isNativeApp();
+
+  async function takeDevicePhoto(slot: number) {
+    try {
+      const dataUrl = await takeNativePhoto();
+      if (!dataUrl) return; // المستخدم لغى الكاميرا
+      const file = await dataUrlToFile(dataUrl);
+      await pickDevicePhoto(file, slot);
+    } catch (err) {
+      setError(errMsg(err));
+    }
+  }
+
+  async function takeExtraPhoto() {
+    try {
+      const dataUrl = await takeNativePhoto();
+      if (!dataUrl) return;
+      const file = await dataUrlToFile(dataUrl);
+      const url = await fileToJpeg(file);
+      setImages((prev) => (prev.length < 5 ? [...prev, url] : prev));
     } catch (err) {
       setError(errMsg(err));
     }
@@ -203,12 +229,16 @@ function OrderBody() {
               <PhotoSlot
                 label="صورة وش الجهاز"
                 src={images[0]}
+                native={native}
+                onTakePhoto={() => void takeDevicePhoto(0)}
                 onPick={(file) => void pickDevicePhoto(file, 0)}
                 onRemove={() => setImages((prev) => prev.filter((_, i) => i !== 0))}
               />
               <PhotoSlot
                 label="صورة ضهر الجهاز"
                 src={images[1]}
+                native={native}
+                onTakePhoto={() => void takeDevicePhoto(1)}
                 onPick={(file) => void pickDevicePhoto(file, 1)}
                 onRemove={() => setImages((prev) => prev.filter((_, i) => i !== 1))}
               />
@@ -231,23 +261,52 @@ function OrderBody() {
               </div>
             ) : null}
             {images.length >= 2 && images.length < 5 ? (
-              <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-bg-elev text-sm font-medium">
-                <Camera className="size-4" strokeWidth={1.75} />
-                أضف صورة أخرى ({images.length}/٥)
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    e.target.value = "";
-                    void fileToJpeg(file)
-                      .then((url) => setImages((prev) => (prev.length < 5 ? [...prev, url] : prev)))
-                      .catch((err) => setError(errMsg(err)));
-                  }}
-                />
-              </label>
+              native ? (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void takeExtraPhoto()}
+                    className="flex h-11 flex-1 items-center justify-center gap-2 rounded-md border border-line bg-bg-elev text-sm font-medium"
+                  >
+                    <Camera className="size-4" strokeWidth={1.75} />
+                    التقط صورة
+                  </button>
+                  <label className="flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-bg-elev text-sm font-medium">
+                    من المعرض ({images.length}/٥)
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        e.target.value = "";
+                        void fileToJpeg(file)
+                          .then((url) => setImages((prev) => (prev.length < 5 ? [...prev, url] : prev)))
+                          .catch((err) => setError(errMsg(err)));
+                      }}
+                    />
+                  </label>
+                </div>
+              ) : (
+                <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-bg-elev text-sm font-medium">
+                  <Camera className="size-4" strokeWidth={1.75} />
+                  أضف صورة أخرى ({images.length}/٥)
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      e.target.value = "";
+                      void fileToJpeg(file)
+                        .then((url) => setImages((prev) => (prev.length < 5 ? [...prev, url] : prev)))
+                        .catch((err) => setError(errMsg(err)));
+                    }}
+                  />
+                </label>
+              )
             ) : null}
             <p className="text-xs text-muted">صورتين على الأقل: وش الجهاز وضهره. تقدر تضيف لحد ٥ صور.</p>
           </div>
@@ -401,37 +460,69 @@ function ServiceCard({
 function PhotoSlot({
   label,
   src,
+  native,
+  onTakePhoto,
   onPick,
   onRemove,
 }: {
   label: string;
   src: string | undefined;
+  native?: boolean;
+  onTakePhoto?: () => void;
   onPick: (file: File) => void;
   onRemove: () => void;
 }) {
   return (
     <div className="space-y-1">
-      <label className="flex h-28 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-line bg-bg-elev text-center text-xs font-medium">
-        {src ? (
-          <img src={src} alt={label} className="h-full w-full object-cover" />
-        ) : (
-          <>
+      {native && !src ? (
+        <>
+          <button
+            type="button"
+            onClick={onTakePhoto}
+            className="flex h-28 w-full flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-line bg-bg-elev text-center text-xs font-medium"
+          >
             <Camera className="size-5" strokeWidth={1.75} />
             {label}
-          </>
-        )}
-        <input
-          type="file"
-          accept="image/*"
-          className="sr-only"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            e.target.value = "";
-            onPick(file);
-          }}
-        />
-      </label>
+            <span className="text-muted">التقط صورة</span>
+          </button>
+          <label className="flex cursor-pointer items-center justify-center gap-1 text-xs text-muted">
+            أو اختر من المعرض
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                e.target.value = "";
+                onPick(file);
+              }}
+            />
+          </label>
+        </>
+      ) : (
+        <label className="flex h-28 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-line bg-bg-elev text-center text-xs font-medium">
+          {src ? (
+            <img src={src} alt={label} className="h-full w-full object-cover" />
+          ) : (
+            <>
+              <Camera className="size-5" strokeWidth={1.75} />
+              {label}
+            </>
+          )}
+          <input
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              e.target.value = "";
+              onPick(file);
+            }}
+          />
+        </label>
+      )}
       <div className="flex items-center justify-between px-1">
         <span className="text-xs text-muted">{label}</span>
         {src ? (

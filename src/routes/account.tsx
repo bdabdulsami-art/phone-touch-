@@ -2,7 +2,18 @@ import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { UserButton } from "@/lib/auth/gates";
 import { getMyDeletionRequest, requestAccountDeletion, saveShop, saveShopLocation, updateProfile, uploadShopImage, uploadWorkPhoto } from "@/lib/api";
-import { deletePushSubscription, getPushPublicKey, savePushSubscription } from "@/lib/api-push";
+import {
+  deletePushSubscription,
+  getPushPublicKey,
+  saveAppPushToken,
+  savePushSubscription,
+} from "@/lib/api-push";
+import {
+  getStoredAppPushToken,
+  isNativeApp,
+  subscribeAppPush,
+  unsubscribeAppPush,
+} from "@/lib/app-push";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
 import { PinMap } from "@/components/pin-map";
 import { getServiceWorkerRegistration } from "@/components/pwa-register";
@@ -510,6 +521,18 @@ function PushNotificationsSection() {
 
   useEffect(() => {
     let cancel = false;
+    // جوه تطبيق أندرويد: إشعارات FCM عبر بلاجن Capacitor مش Web Push —
+    // مفيش service worker ولا VAPID هنا، والحالة من التوكن المخزن.
+    if (isNativeApp()) {
+      setSupported(true);
+      setVapidReady(true);
+      const stored = getStoredAppPushToken();
+      setSubscribed(stored != null);
+      // لو المستخدم بدّل الحساب على نفس الجهاز، التوكن يتربط بالحساب
+      // الحالي (upsert بالتوكن) — صامت، والفشل مش بيأثر على الصفحة.
+      if (stored) void saveAppPushToken({ data: { token: stored } }).catch(() => undefined);
+      return;
+    }
     const ok =
       typeof window !== "undefined" &&
       "serviceWorker" in navigator &&
@@ -547,6 +570,13 @@ function PushNotificationsSection() {
     setError("");
     setNote("");
     try {
+      // جوه تطبيق أندرويد: تسجيل FCM عبر بلاجن Capacitor.
+      if (isNativeApp()) {
+        await subscribeAppPush();
+        setSubscribed(true);
+        setNote("الإشعارات مفعّلة على الجهاز ده");
+        return;
+      }
       if (Notification.permission === "default") {
         const result = await Notification.requestPermission();
         setPermission(result);
@@ -582,6 +612,13 @@ function PushNotificationsSection() {
     setError("");
     setNote("");
     try {
+      // جوه تطبيق أندرويد: إلغاء تسجيل FCM من الجهاز ومن الخادم.
+      if (isNativeApp()) {
+        await unsubscribeAppPush();
+        setSubscribed(false);
+        setNote("ألغينا إشعارات الطلبات على الجهاز ده");
+        return;
+      }
       const reg = await getServiceWorkerRegistration();
       const sub = await reg?.pushManager.getSubscription();
       if (sub) {

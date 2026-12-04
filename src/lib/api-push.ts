@@ -90,6 +90,61 @@ export const deletePushSubscription = createServerFn({ method: "POST" })
   });
 
 /**
+ * FCM app tokens — ws2-push (real push inside the Android app).
+ *
+ * التوكن بييجي من Firebase عبر @capacitor/push-notifications اللي شغال
+ * جوه WebView التطبيق (server.url بيحمل الموقع الحي، وجسر Capacitor
+ * بيتحقن في الصفحة فكود الويب يقدر ينادي البلاجن). التوكن بيتحفظ هنا
+ * جنب اشتراكات Web Push مش بدلها — الويب بيفضل على VAPID، والتطبيق
+ * بيتبعت له عبر FCM من `notifyOrderFcm`.
+ * توكن واحد لكل جهاز (unique): لو نفس الجهاز سجّل تاني بيتعمل upsert.
+ */
+function parseAppToken(input: unknown): { token: string } {
+  const body = (input ?? {}) as Record<string, unknown>;
+  const token = typeof body.token === "string" ? body.token.trim() : "";
+  if (token.length < 10 || token.length > 1000) {
+    throw new Error("توكن غير صالح");
+  }
+  return { token };
+}
+
+/** حفظ توكن FCM لجهاز الأندرويد الحالي للمستخدم المسجّل. */
+export const saveAppPushToken = createServerFn({ method: "POST" })
+  .validator(parseAppToken)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await sql`
+      insert into app_push_tokens (user_id, token, platform)
+      values (${context.userId}, ${data.token}, 'android')
+      on conflict (token) do update
+        set user_id = excluded.user_id, created_at = now()
+    `;
+    return { ok: true };
+  });
+
+/** مسح توكن FCM واحد (بالتوكن)، أو كل توكنات المستخدم لو مفيش توكن. */
+export const deleteAppPushToken = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const body = (input ?? {}) as Record<string, unknown>;
+    const token = typeof body.token === "string" ? body.token.trim() : "";
+    return { token: token.slice(0, 1000) };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    if (data.token) {
+      await sql`
+        delete from app_push_tokens
+        where user_id = ${context.userId} and token = ${data.token}
+      `;
+    } else {
+      await sql`delete from app_push_tokens where user_id = ${context.userId}`;
+    }
+    return { ok: true };
+  });
+
+/**
  * إشعار best-effort بعد ما حالة طلب تتغير. مش بترمي أبداً.
  * بينادي الطرف التاني: العميل لما المحل يحرّك الطلب، وصاحب المحل لما
  * العميل يتحرك (إلغاء، أو موافقة/رفض سعر الإصلاح).

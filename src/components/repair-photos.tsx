@@ -3,6 +3,7 @@ import { Camera, X } from "lucide-react";
 import { uploadRepairImage } from "@/lib/api";
 import { compressShopPhoto } from "@/lib/image";
 import { errMsg } from "@/lib/domain";
+import { dataUrlToFile, isNativeApp, takeNativePhoto } from "@/lib/native";
 
 /**
  * صور الجهاز بعد الإصلاح: المحل يرفع صورة واحدة على الأقل (حد أقصى ٥)
@@ -23,6 +24,20 @@ export function RepairPhotosPicker({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const native = isNativeApp();
+
+  async function takePhoto() {
+    if (urls.length >= 5 || disabled) return;
+    try {
+      const dataUrl = await takeNativePhoto();
+      if (!dataUrl) return;
+      const file = await dataUrlToFile(dataUrl);
+      await pick(file); // نفس المسار الحالي: compressShopPhoto → uploadRepairImage → Blob
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  }
 
   async function pick(file: File) {
     if (urls.length >= 5 || disabled) return;
@@ -62,22 +77,35 @@ export function RepairPhotosPicker({
         </div>
       ) : null}
       {urls.length < 5 ? (
-        <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-bg-elev text-sm font-medium">
-          <Camera className="size-4" strokeWidth={1.75} />
-          {busy ? "بنرفع الصورة..." : "أضف صورة للجهاز بعد الإصلاح"}
-          <input
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            disabled={disabled || busy}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              e.target.value = "";
-              void pick(file);
-            }}
-          />
-        </label>
+        <>
+          {native ? (
+            <button
+              type="button"
+              onClick={() => void takePhoto()}
+              disabled={disabled || busy}
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-md border border-line bg-bg-elev text-sm font-medium disabled:opacity-40"
+            >
+              <Camera className="size-4" strokeWidth={1.75} />
+              التقط صورة بالكاميرا
+            </button>
+          ) : null}
+          <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-bg-elev text-sm font-medium">
+            <Camera className="size-4" strokeWidth={1.75} />
+            {busy ? "بنرفع الصورة..." : native ? "أو اختر من المعرض" : "أضف صورة للجهاز بعد الإصلاح"}
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              disabled={disabled || busy}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                e.target.value = "";
+                void pick(file);
+              }}
+            />
+          </label>
+        </>
       ) : null}
       {error ? <p className="text-sm text-danger">{error}</p> : null}
     </div>
