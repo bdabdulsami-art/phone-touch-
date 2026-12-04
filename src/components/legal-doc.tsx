@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { BottomDock } from "@/components/phone";
+import { CreditLine } from "@/components/ui";
 import { LEGAL_CONTACT } from "@/lib/legal";
 
 export function LegalDoc({ title, children }: { title: string; children: ReactNode }) {
@@ -24,6 +25,10 @@ export function LegalDoc({ title, children }: { title: string; children: ReactNo
         </div>
         <h1 className="text-2xl font-semibold">{title}</h1>
         <div className="space-y-5 text-sm leading-7">{children}</div>
+        {/* توقيع خافت في آخر الصفحة (Fixes-19) — بدل الشريط الأزرق اللي كان في الفوتر. */}
+        <div className="border-t border-line pt-2">
+          <CreditLine />
+        </div>
       </main>
       <BottomDock />
     </div>

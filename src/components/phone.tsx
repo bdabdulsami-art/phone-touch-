@@ -275,9 +275,11 @@ const NAV = [
   { to: "/account", label: "حسابي", icon: UserRound },
 ] as const;
 
-/** الشريط السفلي الثابت (روابط قانونية + علامة البيت + التنقل) — Fixes-16.
+/** الشريط السفلي الثابت (التنقل) — Fixes-16.
  * يظهر في كل الصفحات اللي تستخدم `Shell` وكمان في صفحات المعلومات (`LegalDoc`)،
- * عشان القايمة السفلية تفضل ثابتة تحت زي الرئيسية. */
+ * عشان القايمة السفلية تفضل ثابتة تحت زي الرئيسية.
+ * الشريط الأزرق «عبد السميع» اتشال من هنا (Fixes-19) — التوقيع بقى سطر خافت
+ * في آخر صفحة «حسابي» وصفحات المعلومات. */
 export function BottomDock() {
   const ctx = useContext(PhoneCtx);
   if (!ctx) throw new Error("phone");
@@ -286,7 +288,6 @@ export function BottomDock() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (
     <nav className="dock fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg-elev">
-      <HouseMark />
       <div className="mx-auto flex max-w-xl">
         {NAV.map((item) => {
           const active = item.to === "/" ? path === "/" : path.startsWith(item.to);

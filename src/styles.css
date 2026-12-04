@@ -83,25 +83,29 @@
   --radius-xl: 28px;
 }
 
-/* الوضع الليلي (Fixes-17): نفس توكنات الأزرق والأبيض بقيم غامقة،
-   بتتطبق لما <html> ياخد class="dark" — الافتراضي فاتح زي ما هو. */
+/* الوضع الليلي (Fixes-17، وتهذيب الألوان في Fixes-19): نفس توكنات
+   الأزرق والأبيض بقيم غامقة، بتتطبق لما <html> ياخد class="dark" —
+   الافتراضي فاتح زي ما هو. الأزرق في الغامق أهدى وأقل تشبّعًا من الأول
+   (#6db6e8 كانت ساطعة ومزعجة للعين)، والخلفيات أفتح وأدفى شوية من
+   الأسود الكحلي، والنص أبيض مكسور مش ناصع — عشان يبقى مريح للعين
+   مع الحفاظ على هوية الأزرق. تباين النص الأساسي أعلى من 4.5:1. */
 html.dark {
-  --color-bg: #0f1a26;
-  --color-bg-elev: #17293c;
-  --color-ink: #e9eff5;
-  --color-muted: #a9bccb;
-  --color-subtle: #7f96a8;
-  --color-line: #263d54;
-  --color-pine: #6db6e8;
+  --color-bg: #182230;
+  --color-bg-elev: #22303f;
+  --color-ink: #e6ebf0;
+  --color-muted: #a7b8c6;
+  --color-subtle: #8ba0b1;
+  --color-line: #2c4258;
+  --color-pine: #5f93c4;
   --color-pine-ink: #0b1c2c;
-  --color-accent: #4fa3e0;
-  --color-danger: #e89a8a;
-  --color-danger-soft: #3a2320;
+  --color-accent: #6d9ec7;
+  --color-danger: #dd9a8c;
+  --color-danger-soft: #3b2622;
   color-scheme: dark;
 }
 
 html.dark ::selection {
-  background: #274b68;
+  background: #2c4a63;
 }
 
 @layer base {

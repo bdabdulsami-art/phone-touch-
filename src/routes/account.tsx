@@ -4,7 +4,8 @@ import { getMyPoints, saveShop, saveShopLocation, updateProfile, uploadShopImage
 import type { PointsLedgerRow } from "@/lib/api";
 import { Gate, Shell, leaveIfBlocked, usePhone } from "@/components/phone";
 import { PinMap } from "@/components/pin-map";
-import { Alert, AreaSelect, Button, Field, LegalLinks, ShopPhoto, TextInput } from "@/components/ui";
+import { Alert, AreaSelect, Button, CreditLine, Field, LegalLinks, ShopPhoto, TextInput } from "@/components/ui";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { SPECIALTIES, areaChoices, errMsg, formatMoney } from "@/lib/domain";
 import { ASYUT, readGps } from "@/lib/geo";
 import { Camera, MapPin, X } from "lucide-react";
@@ -47,36 +48,44 @@ function AccountBody() {
     <div className="rise space-y-6">
       <h1 className="text-2xl font-semibold">حسابي</h1>
 
-      {/* (أ) المبدّل عميل/المحل — اتنقل من الهيدر لهنا بس (Fixes-18).
+      {/* (أ) واجهة الاستخدام — المبدّل عميل/المحل اتنقل من الهيدر لهنا بس
+          (Fixes-18)، وزرار الوضع الليلي اتضاف هنا من فوق (Fixes-19).
+          القسم ده ظاهر لكل المستخدمين؛ المبدّل بس للي عنده محل.
           التبديل بيغيّر الأقسام اللي تحت على طول من غير ما يطلعك من الصفحة. */}
-      {profile.shop ? (
-        <section className="space-y-2 rounded-xl border border-line bg-bg-elev p-4">
-          <h2 className="font-semibold">واجهة الاستخدام</h2>
-          <div className="flex rounded-md border border-line bg-bg p-1">
-            {(
-              [
-                ["client", "عميل"],
-                ["tech", "المحل"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={mode === id}
-                className={`h-9 flex-1 rounded-sm px-3 text-sm font-medium ${mode === id ? "bg-pine text-pine-ink" : "text-muted"}`}
-                onClick={() => setMode(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="text-sm text-muted">
-            {mode === "tech"
-              ? "إنت شايف واجهة المحل — بيانات المحل وطلباته."
-              : "إنت شايف واجهة العميل — طلباتك ونقاطك."}
-          </p>
-        </section>
-      ) : null}
+      <section className="space-y-3 rounded-xl border border-line bg-bg-elev p-4">
+        <h2 className="font-semibold">واجهة الاستخدام</h2>
+        {profile.shop ? (
+          <>
+            <div className="flex rounded-md border border-line bg-bg p-1">
+              {(
+                [
+                  ["client", "عميل"],
+                  ["tech", "المحل"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={mode === id}
+                  className={`h-9 flex-1 rounded-sm px-3 text-sm font-medium ${mode === id ? "bg-pine text-pine-ink" : "text-muted"}`}
+                  onClick={() => setMode(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-sm text-muted">
+              {mode === "tech"
+                ? "إنت شايف واجهة المحل — بيانات المحل وطلباته."
+                : "إنت شايف واجهة العميل — طلباتك ونقاطك."}
+            </p>
+          </>
+        ) : null}
+        <div className={profile.shop ? "space-y-2 border-t border-line pt-3" : "space-y-2"}>
+          <p className="text-sm font-medium">المظهر</p>
+          <ThemeToggle showLabel />
+        </div>
+      </section>
 
       {/* (ب) في وضع المحل: بيانات المحل. في وضع العميل: نقاطي ودعواتي
           (وتحتَها كارت «افتح محل» لو لسه معندكش محل). */}
@@ -326,6 +335,9 @@ function AccountBody() {
         الإعدادات
         <span aria-hidden>‹</span>
       </Link>
+
+      {/* توقيع خافت في آخر الصفحة (Fixes-19) — بدل الشريط الأزرق اللي كان في الفوتر. */}
+      <CreditLine />
     </div>
   );
 }

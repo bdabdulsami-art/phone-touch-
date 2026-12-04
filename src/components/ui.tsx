@@ -132,6 +132,17 @@ export function HouseMark() {
   );
 }
 
+/** سطر توقيع خافت (Fixes-19) — «● عبد السميع» في آخر صفحة «حسابي»
+    وصفحات المعلومات، بدل الشريط الأزرق اللي كان في الفوتر العام. */
+export function CreditLine() {
+  return (
+    <p className="flex items-center justify-center gap-2 py-2 text-xs text-subtle">
+      <span aria-hidden className="size-2 shrink-0 rounded-sm bg-subtle" />
+      <span className="font-semibold">عبد السميع</span>
+    </p>
+  );
+}
+
 const INFO_PATHS = ["/about", "/support", "/work-with-us", "/faq", "/contact", "/privacy", "/terms"];
 
 /**
