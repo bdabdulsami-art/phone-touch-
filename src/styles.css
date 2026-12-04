@@ -63,14 +63,17 @@
 }
 
 @theme {
-  --color-bg: #f3f1eb;
-  --color-bg-elev: #fbfaf6;
+  --color-bg: #ffffff;
+  --color-bg-elev: #e8f1f8;
   --color-ink: #1a1916;
   --color-muted: #6e6a62;
   --color-subtle: #8a857c;
   --color-line: #e3dfd4;
-  --color-pine: #1f4d3a;
-  --color-pine-ink: #f4f7f5;
+  /* العلامة بقت أزرق وأبيض (Fixes-15) — اسم التوكن "pine" متساب عشان
+     كل الاستخدامات في الكود، بس قيمته بقت الأزرق الأساسي. */
+  --color-pine: #1e5a96;
+  --color-pine-ink: #ffffff;
+  --color-accent: #4fa3e0;
   --color-danger: #8f2d2d;
   --color-danger-soft: #f6e8e6;
   --font-sans: "IBM Plex Sans Arabic", "Segoe UI", sans-serif;
@@ -106,7 +109,7 @@
   }
 
   ::selection {
-    background: #d5e4dc;
+    background: #cfe4f6;
   }
 }
 

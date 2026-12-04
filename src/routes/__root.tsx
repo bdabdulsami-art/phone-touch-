@@ -4,6 +4,7 @@ import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { PhoneProvider } from "@/components/phone";
 import { PwaRegister } from "@/components/pwa-register";
 import { AppPushInit } from "@/components/app-push-init";
+import { BackButtonHandler } from "@/components/back-button";
 import { HouseMark, LegalLinks } from "@/components/ui";
 import appCss from "../styles.css?url";
 
@@ -19,7 +20,7 @@ export const Route = createRootRoute({
         name: "description",
         content: "صيانة الموبايل من أقرب محل، بخصم واضح وتتبع للطلب.",
       },
-      { name: "theme-color", content: "#1F4D3A" },
+      { name: "theme-color", content: "#1E5A96" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
@@ -44,6 +45,7 @@ export const Route = createRootRoute({
         <PreviewHostBridge />
         <PwaRegister />
         <AppPushInit />
+        <BackButtonHandler />
         <AuthProvider>
           <PhoneProvider>
             <Outlet />

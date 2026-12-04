@@ -58,7 +58,7 @@ export function PinMap({
         draggable,
         icon: L.divIcon({
           className: "lamsa-pin-icon",
-          html: '<svg width="30" height="42" viewBox="0 0 30 42" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M15 0C6.716 0 0 6.716 0 15c0 11.25 15 27 15 27s15-15.75 15-27C30 6.716 23.284 0 15 0Z" fill="#1f4d3a" stroke="#fbfaf6" stroke-width="2"/><circle cx="15" cy="15" r="6" fill="#fbfaf6"/></svg>',
+          html: '<svg width="30" height="42" viewBox="0 0 30 42" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M15 0C6.716 0 0 6.716 0 15c0 11.25 15 27 15 27s15-15.75 15-27C30 6.716 23.284 0 15 0Z" fill="#1e5a96" stroke="#ffffff" stroke-width="2"/><circle cx="15" cy="15" r="6" fill="#ffffff"/></svg>',
           iconSize: [30, 42],
           iconAnchor: [15, 42],
         }),

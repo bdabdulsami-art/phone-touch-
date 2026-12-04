@@ -528,8 +528,8 @@ test("renders the Phone Touch manifest for packaging", () => {
   assert.equal(manifest.scope, "/");
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.id, "/");
-  assert.equal(manifest.theme_color, "#1F4D3A");
-  assert.equal(manifest.background_color, "#F1EFE9");
+  assert.equal(manifest.theme_color, "#1E5A96");
+  assert.equal(manifest.background_color, "#FFFFFF");
   assert.equal(manifest.prefer_related_applications, false);
   assert.deepEqual(manifest.related_applications, [
     { platform: "webapp", url: "https://phone-touch.vercel.app/manifest.webmanifest" },

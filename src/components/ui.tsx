@@ -5,7 +5,7 @@ import { Star } from "lucide-react";
 import { SHOP_PLACEHOLDER, phoneOk } from "@/lib/domain";
 
 export const fieldClass =
-  "h-11 w-full rounded-md border border-line bg-bg-elev px-3 text-base text-ink outline-none placeholder:text-subtle focus-visible:border-pine";
+  "h-11 w-full rounded-md border border-line bg-bg-elev px-3 text-base text-ink outline-none placeholder:text-subtle focus-visible:border-accent";
 
 export function Button({
   variant = "primary",
@@ -49,7 +49,7 @@ export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <textarea
       {...props}
-      className={`min-h-28 w-full rounded-md border border-line bg-bg-elev px-3 py-3 text-base text-ink outline-none placeholder:text-subtle focus-visible:border-pine ${props.className ?? ""}`}
+      className={`min-h-28 w-full rounded-md border border-line bg-bg-elev px-3 py-3 text-base text-ink outline-none placeholder:text-subtle focus-visible:border-accent ${props.className ?? ""}`}
     />
   );
 }
@@ -179,11 +179,11 @@ export function TermsConsent({
 
 export function Boot() {
   return (
-    <main className="grid min-h-dvh place-items-center bg-[#1F4D3A] px-6 text-[#F1EFE9]">
+    <main className="grid min-h-dvh place-items-center bg-[#1E5A96] px-6 text-white">
       <div className="text-center">
         <img src="/icons/icon-512.png" alt="" className="mx-auto size-24 rounded-2xl" />
         <p className="mt-4 text-2xl font-semibold tracking-tight">لمسة</p>
-        <p className="mt-1 text-sm text-[#F1EFE9]/80">Phone Touch</p>
+        <p className="mt-1 text-sm text-white/80">Phone Touch</p>
       </div>
     </main>
   );

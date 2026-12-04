@@ -7,9 +7,21 @@ export function LegalDoc({ title, children }: { title: string; children: ReactNo
   return (
     <div className="min-h-dvh bg-bg">
       <main className="mx-auto w-full max-w-xl space-y-6 px-4 py-8 pb-16">
-        <Link to="/" className="text-sm text-muted">
-          لمسة
-        </Link>
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => {
+              if (window.history.length > 1) window.history.back();
+              else window.location.assign("/");
+            }}
+            className="inline-flex h-10 items-center gap-1 rounded-md border border-line bg-bg-elev px-3 text-sm font-medium text-ink"
+          >
+            <span aria-hidden>›</span> رجوع
+          </button>
+          <Link to="/" className="text-sm text-muted">
+            لمسة
+          </Link>
+        </div>
         <h1 className="text-2xl font-semibold">{title}</h1>
         <div className="space-y-5 text-sm leading-7">{children}</div>
       </main>

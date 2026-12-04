@@ -256,7 +256,7 @@ function InstallQr({ value }: { value: string }) {
     QRCode.toDataURL(value, {
       width: 280,
       margin: 1,
-      color: { dark: "#1F4D3A", light: "#FBFAF6" },
+      color: { dark: "#1E5A96", light: "#FFFFFF" },
     })
       .then((data) => {
         if (!cancel) setSrc(data);

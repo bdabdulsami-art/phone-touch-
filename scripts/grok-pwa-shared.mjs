@@ -176,8 +176,8 @@ export function renderWebManifest(_hostHeader) {
       dir: "rtl",
       display: "standalone",
       orientation: "portrait",
-      background_color: "#F1EFE9",
-      theme_color: "#1F4D3A",
+      background_color: "#FFFFFF",
+      theme_color: "#1E5A96",
       prefer_related_applications: false,
       related_applications: [
         {
@@ -227,7 +227,7 @@ export function grokPwaHeadTags(_appName = DEFAULT_APP_NAME) {
       "apple-mobile-web-app-status-bar-style",
       '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
     ],
-    ["theme-color", '<meta name="theme-color" content="#1F4D3A">'],
+    ["theme-color", '<meta name="theme-color" content="#1E5A96">'],
   ];
 }
 
