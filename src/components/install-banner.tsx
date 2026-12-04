@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { isNativeApp } from "@/lib/app-push";
 import { appWasInstalled, dismissInstallBanner, installBannerDismissed } from "@/lib/pwa-install";
 
 export function InstallBanner() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (appWasInstalled() || installBannerDismissed()) return;
+    // جوه تطبيق أندرويد المثبّت أصلًا مفيش معنى لبانر التثبيت — Fixes-16.
+    if (isNativeApp() || appWasInstalled() || installBannerDismissed()) return;
     setOpen(true);
   }, []);
 

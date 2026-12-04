@@ -247,13 +247,52 @@ const NAV = [
   { to: "/account", label: "حسابي", icon: UserRound },
 ] as const;
 
+/** الشريط السفلي الثابت (روابط قانونية + علامة البيت + التنقل) — Fixes-16.
+ * يظهر في كل الصفحات اللي تستخدم `Shell` وكمان في صفحات المعلومات (`LegalDoc`)،
+ * عشان القايمة السفلية تفضل ثابتة تحت زي الرئيسية. */
+export function BottomDock() {
+  const ctx = useContext(PhoneCtx);
+  if (!ctx) throw new Error("phone");
+  const { mode } = ctx;
+  const { user } = useCurrentUserState();
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  return (
+    <nav className="dock fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg-elev">
+      <div className="py-1.5">
+        <LegalLinks />
+      </div>
+      <HouseMark />
+      <div className="mx-auto flex max-w-xl">
+        {NAV.map((item) => {
+          const active = item.to === "/" ? path === "/" : path.startsWith(item.to);
+          const Icon = item.icon;
+          const look = `flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs ${active ? "text-pine" : "text-muted"}`;
+          if (!user && item.to !== "/") {
+            return (
+              <Link key={item.to} to="/login" search={{ next: safeNext(item.to) }} className={look}>
+                <Icon className="size-5" strokeWidth={1.75} />
+                {item.label}
+              </Link>
+            );
+          }
+          return (
+            <Link key={item.to} to={item.to} className={look}>
+              <Icon className="size-5" strokeWidth={1.75} />
+              {item.to === "/orders" && mode === "tech" ? "طلبات المحل" : item.label}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const ctx = useContext(PhoneCtx);
   if (!ctx) throw new Error("phone");
   const { mode, setMode, profile } = ctx;
   const { user } = useCurrentUserState();
   const navigate = useNavigate();
-  const path = useRouterState({ select: (s) => s.location.pathname });
   const here = useRouterState({ select: (s) => s.location.href });
 
   return (
@@ -299,33 +338,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="mx-auto w-full max-w-xl px-4 pt-4 pb-48">{children}</main>
-      <nav className="dock fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg-elev">
-        <div className="py-1.5">
-          <LegalLinks />
-        </div>
-        <HouseMark />
-        <div className="mx-auto flex max-w-xl">
-          {NAV.map((item) => {
-            const active = item.to === "/" ? path === "/" : path.startsWith(item.to);
-            const Icon = item.icon;
-            const look = `flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs ${active ? "text-pine" : "text-muted"}`;
-            if (!user && item.to !== "/") {
-              return (
-                <Link key={item.to} to="/login" search={{ next: safeNext(item.to) }} className={look}>
-                  <Icon className="size-5" strokeWidth={1.75} />
-                  {item.label}
-                </Link>
-              );
-            }
-            return (
-              <Link key={item.to} to={item.to} className={look}>
-                <Icon className="size-5" strokeWidth={1.75} />
-                {item.to === "/orders" && mode === "tech" ? "طلبات المحل" : item.label}
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
+      <BottomDock />
     </div>
   );
 }

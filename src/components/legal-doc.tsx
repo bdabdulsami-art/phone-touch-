@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { HouseMark, LegalLinks } from "@/components/ui";
+import { BottomDock } from "@/components/phone";
 import { LEGAL_CONTACT } from "@/lib/legal";
 
 export function LegalDoc({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-bg">
-      <main className="mx-auto w-full max-w-xl space-y-6 px-4 py-8 pb-16">
+      <main className="mx-auto w-full max-w-xl space-y-6 px-4 py-8 pb-48">
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -25,12 +25,7 @@ export function LegalDoc({ title, children }: { title: string; children: ReactNo
         <h1 className="text-2xl font-semibold">{title}</h1>
         <div className="space-y-5 text-sm leading-7">{children}</div>
       </main>
-      <footer>
-        <div className="py-3">
-          <LegalLinks />
-        </div>
-        <HouseMark />
-      </footer>
+      <BottomDock />
     </div>
   );
 }
