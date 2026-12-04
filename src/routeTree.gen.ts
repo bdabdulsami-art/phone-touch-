@@ -29,6 +29,8 @@ import { Route as OrderNewRouteImport } from './routes/order.new'
 import { Route as OrdersIndexRouteImport } from './routes/orders.index'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
 import { Route as ProductProductIdRouteImport } from './routes/product.$productId'
+import { Route as RegisterClientRouteImport } from './routes/register/client'
+import { Route as RegisterShopRouteImport } from './routes/register/shop'
 import { Route as ShopShopIdRouteImport } from './routes/shop.$shopId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
@@ -132,6 +134,16 @@ const ProductProductIdRoute = ProductProductIdRouteImport.update({
   path: '/product/$productId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RegisterClientRoute = RegisterClientRouteImport.update({
+  id: '/client',
+  path: '/client',
+  getParentRoute: () => RegisterRoute,
+} as any)
+const RegisterShopRoute = RegisterShopRouteImport.update({
+  id: '/shop',
+  path: '/shop',
+  getParentRoute: () => RegisterRoute,
+} as any)
 const ShopShopIdRoute = ShopShopIdRouteImport.update({
   id: '/shop/$shopId',
   path: '/shop/$shopId',
@@ -153,7 +165,7 @@ export interface FileRoutesByFullPath {
   '/install': typeof InstallRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
-  '/register': typeof RegisterRoute
+  '/register': typeof RegisterRouteWithChildren
   '/reset-password': typeof ResetPasswordRoute
   '/shops': typeof ShopsRoute
   '/support': typeof SupportRoute
@@ -163,6 +175,8 @@ export interface FileRoutesByFullPath {
   '/order/new': typeof OrderNewRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/product/$productId': typeof ProductProductIdRoute
+  '/register/client': typeof RegisterClientRoute
+  '/register/shop': typeof RegisterShopRoute
   '/shop/$shopId': typeof ShopShopIdRoute
   '/orders/': typeof OrdersIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -177,7 +191,7 @@ export interface FileRoutesByTo {
   '/install': typeof InstallRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
-  '/register': typeof RegisterRoute
+  '/register': typeof RegisterRouteWithChildren
   '/reset-password': typeof ResetPasswordRoute
   '/shops': typeof ShopsRoute
   '/support': typeof SupportRoute
@@ -187,6 +201,8 @@ export interface FileRoutesByTo {
   '/order/new': typeof OrderNewRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/product/$productId': typeof ProductProductIdRoute
+  '/register/client': typeof RegisterClientRoute
+  '/register/shop': typeof RegisterShopRoute
   '/shop/$shopId': typeof ShopShopIdRoute
   '/orders': typeof OrdersIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -202,7 +218,7 @@ export interface FileRoutesById {
   '/install': typeof InstallRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
-  '/register': typeof RegisterRoute
+  '/register': typeof RegisterRouteWithChildren
   '/reset-password': typeof ResetPasswordRoute
   '/shops': typeof ShopsRoute
   '/support': typeof SupportRoute
@@ -212,6 +228,8 @@ export interface FileRoutesById {
   '/order/new': typeof OrderNewRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/product/$productId': typeof ProductProductIdRoute
+  '/register/client': typeof RegisterClientRoute
+  '/register/shop': typeof RegisterShopRoute
   '/shop/$shopId': typeof ShopShopIdRoute
   '/orders/': typeof OrdersIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -238,6 +256,8 @@ export interface FileRouteTypes {
     | '/order/new'
     | '/orders/$orderId'
     | '/product/$productId'
+    | '/register/client'
+    | '/register/shop'
     | '/shop/$shopId'
     | '/orders/'
     | '/api/auth/$'
@@ -262,6 +282,8 @@ export interface FileRouteTypes {
     | '/order/new'
     | '/orders/$orderId'
     | '/product/$productId'
+    | '/register/client'
+    | '/register/shop'
     | '/shop/$shopId'
     | '/orders'
     | '/api/auth/$'
@@ -286,6 +308,8 @@ export interface FileRouteTypes {
     | '/order/new'
     | '/orders/$orderId'
     | '/product/$productId'
+    | '/register/client'
+    | '/register/shop'
     | '/shop/$shopId'
     | '/orders/'
     | '/api/auth/$'
@@ -301,7 +325,7 @@ export interface RootRouteChildren {
   InstallRoute: typeof InstallRoute
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
-  RegisterRoute: typeof RegisterRoute
+  RegisterRoute: typeof RegisterRouteWithChildren
   ResetPasswordRoute: typeof ResetPasswordRoute
   ShopsRoute: typeof ShopsRoute
   SupportRoute: typeof SupportRoute
@@ -458,6 +482,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProductProductIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/register/client': {
+      id: '/register/client'
+      path: '/client'
+      fullPath: '/register/client'
+      preLoaderRoute: typeof RegisterClientRouteImport
+      parentRoute: typeof RegisterRoute
+    }
+    '/register/shop': {
+      id: '/register/shop'
+      path: '/shop'
+      fullPath: '/register/shop'
+      preLoaderRoute: typeof RegisterShopRouteImport
+      parentRoute: typeof RegisterRoute
+    }
     '/shop/$shopId': {
       id: '/shop/$shopId'
       path: '/shop/$shopId'
@@ -475,6 +513,20 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface RegisterRouteChildren {
+  RegisterClientRoute: typeof RegisterClientRoute
+  RegisterShopRoute: typeof RegisterShopRoute
+}
+
+const RegisterRouteChildren: RegisterRouteChildren = {
+  RegisterClientRoute: RegisterClientRoute,
+  RegisterShopRoute: RegisterShopRoute,
+}
+
+const RegisterRouteWithChildren = RegisterRoute._addFileChildren(
+  RegisterRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
@@ -485,7 +537,7 @@ const rootRouteChildren: RootRouteChildren = {
   InstallRoute: InstallRoute,
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
-  RegisterRoute: RegisterRoute,
+  RegisterRoute: RegisterRouteWithChildren,
   ResetPasswordRoute: ResetPasswordRoute,
   ShopsRoute: ShopsRoute,
   SupportRoute: SupportRoute,

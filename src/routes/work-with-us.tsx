@@ -22,7 +22,7 @@ function WorkWithUsPage() {
             ، بالبريد أو واتساب.
           </li>
           <li>
-            افتح صفحة التسجيل واختار «محل»، وبعدين اكتب اسم المحل والعنوان
+            افتح صفحة تسجيل المحل، وبعدين اكتب اسم المحل والعنوان
             والتليفون والمنطقة وكود الدعوة.
           </li>
           <li>
@@ -42,7 +42,7 @@ function WorkWithUsPage() {
       </section>
       <div>
         <Link
-          to="/register"
+          to="/register/shop"
           search={{ next: "/" }}
           className="inline-flex h-10 items-center rounded-md bg-pine px-4 text-sm font-medium text-pine-ink"
         >
